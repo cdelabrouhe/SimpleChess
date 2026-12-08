@@ -7,8 +7,14 @@ hors ligne, 4 niveaux). Kotlin + Jetpack Compose.
 Menu > Nouvelle partie… > « Contre l'IA », puis choisir le niveau (Facile, Moyen, Difficile, Maître)
 et la couleur. Le moteur est la bibliothèque `fr.axl-lvy:stockfish-multiplatform-lite` (Stockfish 18).
 
-**Licence** : Stockfish est sous GPLv3. L'appli est à usage personnel ; si elle est un jour
-distribuée (Play Store, APK partagé), elle devra être publiée sous GPLv3 avec son code source.
+## Licence
+SimpleChess est un logiciel libre, distribué sous licence **GNU GPL version 3 ou ultérieure**
+(voir le fichier `LICENSE`). Copyright (C) 2026 Christophe de Labrouhe.
+
+Il embarque [Stockfish](https://stockfishchess.org/) (GPLv3) via la bibliothèque
+`fr.axl-lvy:stockfish-multiplatform-lite`, elle aussi sous GPLv3. Toute personne qui reçoit
+l'application doit pouvoir obtenir son code source complet : en cas de distribution d'un APK,
+publiez ce dépôt ou joignez-y le code.
 
 ## Construire l'APK
 1. Ouvrir ce dossier dans Android Studio (Ladybug ou plus récent), laisser Gradle se synchroniser.
