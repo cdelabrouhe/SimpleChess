@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.echecs.deuxjoueurs"
+    namespace = "com.simplechess"
     // 36 : la bibliothèque Stockfish est compilée avec ce niveau d'API.
     compileSdk = 36
 

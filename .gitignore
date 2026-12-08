@@ -30,7 +30,7 @@ local.properties
 .cxx/
 
 # Sauvegardes et fichiers système
-_backup_avant_ia/
+_backup_before_ai/
 .DS_Store
 Thumbs.db
 *.log

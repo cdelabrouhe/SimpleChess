@@ -18,7 +18,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-package com.echecs.deuxjoueurs
+package com.simplechess
 
 import kotlin.math.abs
 
