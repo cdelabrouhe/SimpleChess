@@ -1,0 +1,116 @@
+package com.echecs.deuxjoueurs
+
+import fr.axl_lvy.stockfish_multiplatform.getStockfish
+
+/**
+ * Niveaux de l'IA. [elo] limite la force de Stockfish (options UCI_LimitStrength / UCI_Elo,
+ * valeurs acceptées par Stockfish : 1320 à 3190). `null` = force maximale.
+ * [moveTimeMs] borne le temps de réflexion par coup.
+ */
+enum class AiLevel(val label: String, val elo: Int?, val moveTimeMs: Long) {
+    EASY("Facile", 1350, 300L),
+    MEDIUM("Moyen", 1800, 600L),
+    HARD("Difficile", 2400, 1000L),
+    MASTER("Maître", null, 1500L),
+}
+
+private fun fenLetter(p: Piece): Char {
+    val c = when (p.kind) {
+        Kind.KING -> 'k'
+        Kind.QUEEN -> 'q'
+        Kind.ROOK -> 'r'
+        Kind.BISHOP -> 'b'
+        Kind.KNIGHT -> 'n'
+        Kind.PAWN -> 'p'
+    }
+    return if (p.side == Side.WHITE) c.uppercaseChar() else c
+}
+
+/** Nom algébrique d'une case : 0 -> "a8", 63 -> "h1". */
+fun squareName(sq: Int): String = "${'a' + sq % 8}${8 - sq / 8}"
+
+private fun squareIndex(file: Char, rank: Char): Int {
+    val c = file - 'a'
+    val r = 8 - (rank - '0')
+    return if (c in 0..7 && r in 0..7) r * 8 + c else -1
+}
+
+/**
+ * Position au format FEN. Le compteur de demi-coups et le numéro de coup ne sont pas suivis par
+ * [Position] : ils valent "0 1" (la règle des 50 coups et les répétitions ne sont donc pas connues
+ * du moteur).
+ */
+fun Position.toFen(): String {
+    val sb = StringBuilder()
+    for (r in 0 until 8) {
+        var empty = 0
+        for (c in 0 until 8) {
+            val p = board[r * 8 + c]
+            if (p == null) {
+                empty++
+            } else {
+                if (empty > 0) {
+                    sb.append(empty)
+                    empty = 0
+                }
+                sb.append(fenLetter(p))
+            }
+        }
+        if (empty > 0) sb.append(empty)
+        if (r < 7) sb.append('/')
+    }
+    sb.append(if (turn == Side.WHITE) " w " else " b ")
+
+    val rights = StringBuilder()
+    if ((castling and 1) != 0) rights.append('K')
+    if ((castling and 2) != 0) rights.append('Q')
+    if ((castling and 4) != 0) rights.append('k')
+    if ((castling and 8) != 0) rights.append('q')
+    sb.append(if (rights.isEmpty()) "-" else rights.toString())
+
+    sb.append(' ')
+    sb.append(if (enPassant in 0..63) squareName(enPassant) else "-")
+    sb.append(" 0 1")
+    return sb.toString()
+}
+
+/**
+ * Retrouve, parmi les coups légaux, celui qui correspond à une notation UCI ("e2e4", "e7e8q").
+ * Le roque s'écrit comme un déplacement du roi de deux cases ("e1g1"), comme dans [Position].
+ * Renvoie `null` si la notation est invalide ou si le coup n'est pas légal.
+ */
+fun Position.findMove(uci: String): Move? {
+    if (uci.length < 4) return null
+    val from = squareIndex(uci[0], uci[1])
+    val to = squareIndex(uci[2], uci[3])
+    if (from < 0 || to < 0) return null
+    val promotion = if (uci.length >= 5) {
+        when (uci[4].lowercaseChar()) {
+            'q' -> Kind.QUEEN
+            'r' -> Kind.ROOK
+            'b' -> Kind.BISHOP
+            'n' -> Kind.KNIGHT
+            else -> return null
+        }
+    } else {
+        null
+    }
+    return legalMovesFrom(from).firstOrNull { it.to == to && it.promotion == promotion }
+}
+
+/** Joueur contrôlé par Stockfish (moteur embarqué dans l'appli, aucun accès réseau). */
+object StockfishPlayer {
+
+    /**
+     * Calcule le coup de l'IA pour [position]. À appeler depuis une coroutine : la recherche
+     * dure au plus [AiLevel.moveTimeMs]. Renvoie `null` s'il n'y a aucun coup à jouer.
+     */
+    suspend fun bestMove(position: Position, level: AiLevel): Move? {
+        val engine = getStockfish()
+        engine.setOption("UCI_LimitStrength", (level.elo != null).toString())
+        level.elo?.let { engine.setOption("UCI_Elo", it.toString()) }
+        engine.setPosition(fen = position.toFen())
+        val result = engine.search(moveTime = level.moveTimeMs)
+        return position.findMove(result.bestMove)
+    }
+}
