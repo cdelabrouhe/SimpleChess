@@ -55,6 +55,7 @@
     <string name="ai_unavailable_message">Stockfish could not play (%1$s). The game continues with two players.</string>
 
     <string name="options_rules">Game rules</string>
+    <string name="options_sources">Source code</string>
     <string name="options_donate">Donate</string>
     <string name="rules_title">Game rules</string>
     <string name="rules_text">Goal: checkmate the opponent\'s king, that is, attack it so that no move can save it.\n\nMoves:\n• King: one square in any direction.\n• Queen: any number of squares in a straight line or diagonal.\n• Rook: any number of squares horizontally or vertically.\n• Bishop: any number of squares diagonally.\n• Knight: an L-shaped move (two squares, then one), and it can jump over pieces.\n• Pawn: one square forward (two from its starting square) and it captures one square diagonally forward. On the last rank it is promoted to a queen, rook, bishop or knight.\n\nSpecial moves: castling (king and rook, if neither has moved, the squares between them are empty and the king does not cross an attacked square) and en passant capture.\n\nWhite plays first. A king in check must escape the threat immediately. The game is drawn by stalemate (no legal move while not in check) or when there is not enough material left to checkmate.</string>

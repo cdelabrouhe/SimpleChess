@@ -55,6 +55,7 @@
     <string name="ai_unavailable_message">Stockfish n\'a pas pu jouer (%1$s). La partie continue à deux joueurs.</string>
 
     <string name="options_rules">Règles du jeu</string>
+    <string name="options_sources">Sources</string>
     <string name="options_donate">Donner</string>
     <string name="rules_title">Règles du jeu</string>
     <string name="rules_text">But : mettre le roi adverse échec et mat, c\'est-à-dire l\'attaquer sans qu\'aucun coup ne puisse le sauver.\n\nDéplacements :\n• Roi : une case dans toutes les directions.\n• Dame : autant de cases que l\'on veut en ligne droite ou en diagonale.\n• Tour : autant de cases que l\'on veut horizontalement ou verticalement.\n• Fou : autant de cases que l\'on veut en diagonale.\n• Cavalier : déplacement en « L » (deux cases puis une), il peut sauter par-dessus les pièces.\n• Pion : avance d\'une case (de deux depuis sa case de départ) et prend en diagonale, une case vers l\'avant. Arrivé sur la dernière rangée, il est promu en dame, tour, fou ou cavalier.\n\nCoups spéciaux : le roque (roi et tour, si aucun des deux n\'a bougé, si les cases entre eux sont libres et si le roi ne traverse pas de case attaquée) et la prise en passant.\n\nLes Blancs jouent en premier. Un roi en échec doit immédiatement échapper à la menace. La partie est nulle par pat (aucun coup légal sans être en échec) ou quand il ne reste pas assez de pièces pour mater.</string>

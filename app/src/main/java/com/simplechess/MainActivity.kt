@@ -97,6 +97,7 @@ private val InkDark = Color(0xFF2B2420)
 private val QuitBg = Color(0xFF4A4038)
 
 private const val DONATE_URL = "https://ko-fi.com/cdelab"
+private const val SOURCES_URL = "https://github.com/cdelabrouhe/SimpleChess"
 
 /** Écrans du menu Options. */
 private enum class OptionsPage { MENU, RULES, DONATE }
@@ -354,22 +355,6 @@ fun ChessApp(onQuit: () -> Unit) {
         )
     }
 
-    optionsPage?.let { page ->
-        when (page) {
-            OptionsPage.MENU -> OptionsDialog(
-                onRules = { optionsPage = OptionsPage.RULES },
-                onDonate = { optionsPage = OptionsPage.DONATE },
-                onClose = { optionsPage = null },
-            )
-            OptionsPage.RULES -> InfoDialog(
-                title = stringResource(R.string.rules_title),
-                body = stringResource(R.string.rules_text),
-                onBack = { optionsPage = OptionsPage.MENU },
-            )
-            OptionsPage.DONATE -> DonateDialog(onBack = { optionsPage = OptionsPage.MENU })
-        }
-    }
-
     if (newGameOpen) {
         NewGameDialog(
             initial = settings,
@@ -387,8 +372,26 @@ fun ChessApp(onQuit: () -> Unit) {
                 }
             },
             onCancel = { newGameOpen = false },
+            onOptions = { optionsPage = OptionsPage.MENU },
+            onQuit = onQuit,
             cancellable = !firstLaunch,
         )
+    }
+
+    optionsPage?.let { page ->
+        when (page) {
+            OptionsPage.MENU -> OptionsDialog(
+                onRules = { optionsPage = OptionsPage.RULES },
+                onDonate = { optionsPage = OptionsPage.DONATE },
+                onClose = { optionsPage = null },
+            )
+            OptionsPage.RULES -> InfoDialog(
+                title = stringResource(R.string.rules_title),
+                body = stringResource(R.string.rules_text),
+                onBack = { optionsPage = OptionsPage.MENU },
+            )
+            OptionsPage.DONATE -> DonateDialog(onBack = { optionsPage = OptionsPage.MENU })
+        }
     }
 
     pendingTeacher?.let { chosen ->
@@ -458,6 +461,8 @@ fun NewGameDialog(
     initial: GameSettings,
     onStart: (GameSettings) -> Unit,
     onCancel: () -> Unit,
+    onOptions: () -> Unit,
+    onQuit: () -> Unit,
     cancellable: Boolean = true,
 ) {
     var mode by remember { mutableStateOf(initial.mode) }
@@ -510,6 +515,10 @@ fun NewGameDialog(
                 { onStart(GameSettings(mode, humanSide, level)) },
                 Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.menu_options), QuitBg, TextCream, onOptions, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.quit), QuitBg, TextCream, onQuit, Modifier.fillMaxWidth())
             if (cancellable) {
                 Spacer(Modifier.height(10.dp))
                 DialogButton(stringResource(R.string.cancel), InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
@@ -942,6 +951,7 @@ fun PromotionDialog(side: Side, onChoose: (Kind) -> Unit, onCancel: () -> Unit) 
 
 @Composable
 private fun OptionsDialog(onRules: () -> Unit, onDonate: () -> Unit, onClose: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     Dialog(onDismissRequest = onClose) {
         Column(
             modifier = Modifier
@@ -953,6 +963,14 @@ private fun OptionsDialog(onRules: () -> Unit, onDonate: () -> Unit, onClose: ()
             Text(stringResource(R.string.menu_options), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(16.dp))
             DialogButton(stringResource(R.string.options_rules), QuitBg, TextCream, onRules, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            DialogButton(
+                stringResource(R.string.options_sources),
+                QuitBg,
+                TextCream,
+                { uriHandler.openUri(SOURCES_URL) },
+                Modifier.fillMaxWidth(),
+            )
             Spacer(Modifier.height(10.dp))
             DialogButton(stringResource(R.string.options_donate), QuitBg, TextCream, onDonate, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
