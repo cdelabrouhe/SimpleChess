@@ -20,6 +20,7 @@
 
 package com.simplechess
 
+import androidx.annotation.StringRes
 import fr.axl_lvy.stockfish_multiplatform.getStockfish
 
 /**
@@ -27,11 +28,11 @@ import fr.axl_lvy.stockfish_multiplatform.getStockfish
  * valeurs acceptées par Stockfish : 1320 à 3190). `null` = force maximale.
  * [moveTimeMs] borne le temps de réflexion par coup.
  */
-enum class AiLevel(val label: String, val elo: Int?, val moveTimeMs: Long) {
-    EASY("Facile", 1350, 300L),
-    MEDIUM("Moyen", 1800, 600L),
-    HARD("Difficile", 2400, 1000L),
-    MASTER("Maître", null, 1500L),
+enum class AiLevel(@StringRes val labelRes: Int, val elo: Int?, val moveTimeMs: Long) {
+    EASY(R.string.level_easy, 1350, 300L),
+    MEDIUM(R.string.level_medium, 1800, 600L),
+    HARD(R.string.level_hard, 2400, 1000L),
+    MASTER(R.string.level_master, null, 1500L),
 }
 
 private fun fenLetter(p: Piece): Char {

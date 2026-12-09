@@ -24,6 +24,9 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,10 +40,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,9 +63,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +81,8 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val BgDark = Color(0xFF1F1B18)
@@ -85,6 +96,17 @@ private val TextCream = Color(0xFFF5EBD7)
 private val InkDark = Color(0xFF2B2420)
 private val QuitBg = Color(0xFF4A4038)
 
+private const val DONATE_URL = "https://ko-fi.com/cdelab"
+
+/** Écrans du menu Options. */
+private enum class OptionsPage { MENU, RULES, DONATE }
+
+/** Durée d'affichage du trait rouge qui montre le dernier coup de l'IA. */
+private const val AI_TRAIL_MS = 1000L
+
+/** Durée du glissement linéaire de la pièce jouée par l'IA (comprise dans AI_TRAIL_MS). */
+private const val AI_SLIDE_MS = 350
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,12 +115,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Réglages de la partie : 2 joueurs sur le même écran, ou un joueur contre Stockfish. */
+/**
+ * Réglages de la partie : 2 joueurs sur le même écran, un joueur contre Stockfish, ou le mode
+ * Professeur (le joueur ne touche pas aux pièces : le bouton « Coup suivant » joue l'ouverture).
+ */
+enum class GameMode { TWO_PLAYERS, VS_AI, TEACHER }
+
 data class GameSettings(
-    val vsAi: Boolean = false,
+    val mode: GameMode = GameMode.TWO_PLAYERS,
     val humanSide: Side = Side.WHITE,
     val level: AiLevel = AiLevel.MEDIUM,
 ) {
+    val vsAi: Boolean get() = mode == GameMode.VS_AI
     val aiSide: Side get() = humanSide.other
 }
 
@@ -109,10 +137,18 @@ fun ChessApp(onQuit: () -> Unit) {
     var selected by remember { mutableIntStateOf(-1) }
     var pendingPromotion by remember { mutableStateOf<List<Move>?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var optionsPage by remember { mutableStateOf<OptionsPage?>(null) }
     // Au lancement, on propose d'emblée de choisir le mode (2 joueurs ou contre l'IA).
     var firstLaunch by remember { mutableStateOf(true) }
     var newGameOpen by remember { mutableStateOf(true) }
     var aiError by remember { mutableStateOf<String?>(null) }
+    // Mode Professeur : ouverture jouée, nombre de coups déjà joués, et réglages en attente du choix.
+    var teacherOpening by remember { mutableStateOf<Opening?>(null) }
+    var teacherStep by remember { mutableIntStateOf(0) }
+    var pendingTeacher by remember { mutableStateOf<GameSettings?>(null) }
+    // Dernier coup de l'IA : sert au trait rouge (1 s) et au glissement de la pièce.
+    var aiMoveHint by remember { mutableStateOf<Move?>(null) }
+    val slide = remember { Animatable(1f) }
 
     val status = remember(position) { position.status() }
     val gameOver = status == Status.CHECKMATE ||
@@ -125,15 +161,31 @@ fun ChessApp(onQuit: () -> Unit) {
     val checkSquare = if (inCheck) position.kingSquare(position.turn) else -1
 
     val aiGame = settings.vsAi
+    val teacher = settings.mode == GameMode.TEACHER
     val aiTurn = aiGame && !gameOver && position.turn == settings.aiSide
 
     fun restart() {
         position = Position.initial()
         selected = -1
         pendingPromotion = null
+        aiMoveHint = null
+        teacherStep = 0
+    }
+
+    // Mode Professeur : le bouton « Coup suivant » joue le coup suivant de l'ouverture choisie.
+    fun advanceTeacher() {
+        val opening = teacherOpening ?: return
+        if (teacherStep >= opening.moves.size) return
+        val move = position.findMove(opening.moves[teacherStep]) ?: return
+        position = position.applyMove(move)
+        selected = -1
+        aiMoveHint = move
+        teacherStep += 1
     }
 
     fun onSquareTapped(sq: Int) {
+        // Mode Professeur : le joueur n'a pas la main sur les pièces.
+        if (teacher) return
         val current = position
         if (aiTurn || pendingPromotion != null) return
         val currentStatus = current.status()
@@ -149,6 +201,7 @@ fun ChessApp(onQuit: () -> Unit) {
         } else if (moves.size == 1) {
             position = current.applyMove(moves.first())
             selected = -1
+            aiMoveHint = null
         } else {
             val p = current.board[sq]
             selected = if (p != null && p.side == current.turn && sq != from) sq else -1
@@ -167,15 +220,29 @@ fun ChessApp(onQuit: () -> Unit) {
                 StockfishPlayer.bestMove(snapshot, level)
             }
             if (position !== snapshot) return@LaunchedEffect
-            if (move == null) error("coup de l'IA introuvable")
+            if (move == null) error("AI move not found")
             position = snapshot.applyMove(move)
             selected = -1
+            aiMoveHint = move
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             aiError = e.message ?: e.javaClass.simpleName
-            settings = settings.copy(vsAi = false)
+            settings = settings.copy(mode = GameMode.TWO_PLAYERS)
         }
+    }
+
+    // Animation du coup de l'IA, dans un effet à part : l'effet ci-dessus est relancé dès que la
+    // position change. La pièce glisse linéairement, le trait rouge reste affiché AI_TRAIL_MS.
+    LaunchedEffect(aiMoveHint) {
+        if (aiMoveHint == null) {
+            slide.snapTo(1f)
+            return@LaunchedEffect
+        }
+        slide.snapTo(0f)
+        launch { slide.animateTo(1f, tween(AI_SLIDE_MS, easing = LinearEasing)) }
+        delay(AI_TRAIL_MS)
+        aiMoveHint = null
     }
 
     // Deux joueurs : le joueur noir lit la barre du haut à l'envers. Contre l'IA : un seul joueur
@@ -183,7 +250,10 @@ fun ChessApp(onQuit: () -> Unit) {
     val topSide = if (aiGame) settings.aiSide else Side.BLACK
     val bottomSide = if (aiGame) settings.humanSide else Side.WHITE
     val boardRotated = aiGame && settings.humanSide == Side.BLACK
-    val piecesFlipped = if (aiGame) boardRotated else position.turn == Side.BLACK
+    val singleViewer = aiGame || teacher
+    // Fin de l'ouverture : plus de joueur « actif », c'est le bouton Menu qui est mis en avant.
+    val teacherDone = teacher && teacherOpening != null && teacherStep >= teacherOpening!!.moves.size
+    val piecesFlipped = if (aiGame) boardRotated else if (teacher) false else position.turn == Side.BLACK
 
     Column(
         modifier = Modifier
@@ -202,10 +272,18 @@ fun ChessApp(onQuit: () -> Unit) {
                 side = topSide,
                 turn = position.turn,
                 status = status,
-                modifier = if (aiGame) Modifier else Modifier.rotate(180f),
+                modifier = if (singleViewer) Modifier else Modifier.rotate(180f),
                 isAi = aiGame,
+                plain = teacher,
+                dimmed = teacherDone,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
+            CapturedStrip(
+                capturedBy = topSide,
+                position = position,
+                modifier = if (singleViewer) Modifier else Modifier.rotate(180f),
+            )
+            Spacer(Modifier.height(6.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -218,13 +296,43 @@ fun ChessApp(onQuit: () -> Unit) {
                     checkSquare = checkSquare,
                     flipped = piecesFlipped,
                     onTap = ::onSquareTapped,
+                    aiMove = aiMoveHint,
+                    slideProgress = { slide.value },
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            PlayerBar(bottomSide, position.turn, status)
+            Spacer(Modifier.height(6.dp))
+            CapturedStrip(capturedBy = bottomSide, position = position)
+            Spacer(Modifier.height(6.dp))
+            PlayerBar(bottomSide, position.turn, status, plain = teacher, dimmed = teacherDone)
         }
         Spacer(Modifier.height(8.dp))
-        MenuButton(onClick = { menuOpen = true })
+        if (teacher) {
+            TeacherPanel(opening = teacherOpening, step = teacherStep)
+            Spacer(Modifier.height(8.dp))
+            if (teacherStep < (teacherOpening?.moves?.size ?: 0)) {
+                ActionButton(
+                    label = stringResource(R.string.teacher_next_move),
+                    onClick = { advanceTeacher() },
+                )
+            } else {
+                // Ouverture terminée : le bouton laisse place à un message bien visible.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.teacher_done),
+                        color = SelectGold,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        MenuButton(onClick = { menuOpen = true }, highlighted = teacherDone)
     }
 
     if (menuOpen) {
@@ -237,29 +345,72 @@ fun ChessApp(onQuit: () -> Unit) {
                 menuOpen = false
                 newGameOpen = true
             },
+            onOptions = {
+                menuOpen = false
+                optionsPage = OptionsPage.MENU
+            },
             onQuit = onQuit,
             onClose = { menuOpen = false },
         )
+    }
+
+    optionsPage?.let { page ->
+        when (page) {
+            OptionsPage.MENU -> OptionsDialog(
+                onRules = { optionsPage = OptionsPage.RULES },
+                onDonate = { optionsPage = OptionsPage.DONATE },
+                onClose = { optionsPage = null },
+            )
+            OptionsPage.RULES -> InfoDialog(
+                title = stringResource(R.string.rules_title),
+                body = stringResource(R.string.rules_text),
+                onBack = { optionsPage = OptionsPage.MENU },
+            )
+            OptionsPage.DONATE -> DonateDialog(onBack = { optionsPage = OptionsPage.MENU })
+        }
     }
 
     if (newGameOpen) {
         NewGameDialog(
             initial = settings,
             onStart = { chosen ->
-                settings = chosen
-                restart()
-                firstLaunch = false
-                newGameOpen = false
+                if (chosen.mode == GameMode.TEACHER) {
+                    // Le mode Professeur demande d'abord de choisir une ouverture.
+                    pendingTeacher = chosen
+                    newGameOpen = false
+                } else {
+                    settings = chosen
+                    teacherOpening = null
+                    restart()
+                    firstLaunch = false
+                    newGameOpen = false
+                }
             },
             onCancel = { newGameOpen = false },
             cancellable = !firstLaunch,
         )
     }
 
+    pendingTeacher?.let { chosen ->
+        OpeningPickerDialog(
+            onPick = { opening ->
+                settings = chosen
+                teacherOpening = opening
+                restart()
+                firstLaunch = false
+                pendingTeacher = null
+            },
+            onBack = {
+                pendingTeacher = null
+                newGameOpen = true
+            },
+        )
+    }
+
     aiError?.let { message ->
         MessageDialog(
-            title = "IA indisponible",
-            message = "Stockfish n'a pas pu jouer ($message). La partie continue à deux joueurs.",
+            title = stringResource(R.string.ai_unavailable_title),
+            message = stringResource(R.string.ai_unavailable_message, message),
             onOk = { aiError = null },
         )
     }
@@ -272,6 +423,7 @@ fun ChessApp(onQuit: () -> Unit) {
                 position = position.applyMove(move)
                 selected = -1
                 pendingPromotion = null
+                aiMoveHint = null
             },
             onCancel = { pendingPromotion = null },
         )
@@ -281,15 +433,15 @@ fun ChessApp(onQuit: () -> Unit) {
         val (title, message) = when (status) {
             Status.CHECKMATE -> {
                 val loser = position.turn
-                "Échec et mat" to when {
-                    aiGame && loser == settings.humanSide -> "L'IA gagne la partie"
-                    aiGame -> "Vous gagnez la partie !"
-                    loser == Side.WHITE -> "Les Noirs gagnent la partie"
-                    else -> "Les Blancs gagnent la partie"
+                stringResource(R.string.checkmate_title) to when {
+                    aiGame && loser == settings.humanSide -> stringResource(R.string.ai_wins)
+                    aiGame -> stringResource(R.string.you_win)
+                    loser == Side.WHITE -> stringResource(R.string.black_wins)
+                    else -> stringResource(R.string.white_wins)
                 }
             }
-            Status.STALEMATE -> "Pat" to "Partie nulle : aucun coup possible."
-            else -> "Partie nulle" to "Il ne reste pas assez de pièces pour mater."
+            Status.STALEMATE -> stringResource(R.string.stalemate_title) to stringResource(R.string.stalemate_message)
+            else -> stringResource(R.string.draw_title) to stringResource(R.string.insufficient_message)
         }
         EndDialog(
             title = title,
@@ -308,7 +460,7 @@ fun NewGameDialog(
     onCancel: () -> Unit,
     cancellable: Boolean = true,
 ) {
-    var vsAi by remember { mutableStateOf(initial.vsAi) }
+    var mode by remember { mutableStateOf(initial.mode) }
     var humanSide by remember { mutableStateOf(initial.humanSide) }
     var level by remember { mutableStateOf(initial.level) }
     val levels = AiLevel.entries
@@ -327,33 +479,40 @@ fun NewGameDialog(
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Nouvelle partie", color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.new_game), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(16.dp))
-            SectionLabel("Mode")
-            ChoiceRow(listOf("2 joueurs", "Contre l'IA"), if (vsAi) 1 else 0) { vsAi = it == 1 }
-            if (vsAi) {
+            SectionLabel(stringResource(R.string.mode))
+            ChoiceRow(
+                listOf(stringResource(R.string.mode_two_players), stringResource(R.string.mode_vs_ai)),
+                if (mode == GameMode.TEACHER) -1 else mode.ordinal,
+            ) { mode = GameMode.entries[it] }
+            Spacer(Modifier.height(8.dp))
+            ChoiceRow(listOf(stringResource(R.string.mode_teacher)), if (mode == GameMode.TEACHER) 0 else -1) {
+                mode = GameMode.TEACHER
+            }
+            if (mode == GameMode.VS_AI) {
                 Spacer(Modifier.height(14.dp))
-                SectionLabel("Niveau")
-                ChoiceRow(levels.take(2).map { it.label }, levels.indexOf(level)) { level = levels[it] }
+                SectionLabel(stringResource(R.string.level))
+                ChoiceRow(levels.take(2).map { stringResource(it.labelRes) }, levels.indexOf(level)) { level = levels[it] }
                 Spacer(Modifier.height(8.dp))
-                ChoiceRow(levels.drop(2).map { it.label }, levels.indexOf(level) - 2) { level = levels[it + 2] }
+                ChoiceRow(levels.drop(2).map { stringResource(it.labelRes) }, levels.indexOf(level) - 2) { level = levels[it + 2] }
                 Spacer(Modifier.height(14.dp))
-                SectionLabel("Vous jouez")
-                ChoiceRow(listOf("Les Blancs", "Les Noirs"), if (humanSide == Side.WHITE) 0 else 1) {
+                SectionLabel(stringResource(R.string.you_play))
+                ChoiceRow(listOf(stringResource(R.string.play_white), stringResource(R.string.play_black)), if (humanSide == Side.WHITE) 0 else 1) {
                     humanSide = if (it == 0) Side.WHITE else Side.BLACK
                 }
             }
             Spacer(Modifier.height(20.dp))
             DialogButton(
-                "Commencer",
+                stringResource(if (mode == GameMode.TEACHER) R.string.teacher_start else R.string.start),
                 SelectGold,
                 InkDark,
-                { onStart(GameSettings(vsAi, humanSide, level)) },
+                { onStart(GameSettings(mode, humanSide, level)) },
                 Modifier.fillMaxWidth(),
             )
             if (cancellable) {
                 Spacer(Modifier.height(10.dp))
-                DialogButton("Annuler", InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
+                DialogButton(stringResource(R.string.cancel), InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
             }
         }
     }
@@ -405,28 +564,55 @@ fun MessageDialog(title: String, message: String, onOk: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text(message, color = TextCream, fontSize = 15.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
-            DialogButton("OK", SelectGold, InkDark, onOk, Modifier.fillMaxWidth())
+            DialogButton(stringResource(R.string.ok), SelectGold, InkDark, onOk, Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-fun MenuButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun MenuButton(onClick: () -> Unit, modifier: Modifier = Modifier, highlighted: Boolean = false) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(BarBg)
+            .background(if (highlighted) SelectGold else BarBg)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Menu", color = TextCream, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(stringResource(R.string.menu), color = if (highlighted) InkDark else TextCream, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Bouton doré sur toute la largeur. */
+@Composable
+fun ActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(SelectGold)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = InkDark,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
 @Composable
-fun MenuDialog(onRestart: () -> Unit, onNewGame: () -> Unit, onQuit: () -> Unit, onClose: () -> Unit) {
+fun MenuDialog(
+    onRestart: () -> Unit,
+    onNewGame: () -> Unit,
+    onOptions: () -> Unit,
+    onQuit: () -> Unit,
+    onClose: () -> Unit,
+) {
     Dialog(onDismissRequest = onClose) {
         Column(
             modifier = Modifier
@@ -435,15 +621,17 @@ fun MenuDialog(onRestart: () -> Unit, onNewGame: () -> Unit, onQuit: () -> Unit,
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Menu", color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.menu), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(16.dp))
-            DialogButton("Redémarrer la partie", SelectGold, InkDark, onRestart, Modifier.fillMaxWidth())
+            DialogButton(stringResource(R.string.menu_restart), SelectGold, InkDark, onRestart, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
-            DialogButton("Nouvelle partie…", QuitBg, TextCream, onNewGame, Modifier.fillMaxWidth())
+            DialogButton(stringResource(R.string.menu_new_game), QuitBg, TextCream, onNewGame, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
-            DialogButton("Quitter le jeu", QuitBg, TextCream, onQuit, Modifier.fillMaxWidth())
+            DialogButton(stringResource(R.string.menu_options), QuitBg, TextCream, onOptions, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
-            DialogButton("Reprendre", InkDark, TextCream, onClose, Modifier.fillMaxWidth())
+            DialogButton(stringResource(R.string.menu_quit), QuitBg, TextCream, onQuit, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.menu_resume), InkDark, TextCream, onClose, Modifier.fillMaxWidth())
         }
     }
 }
@@ -455,15 +643,20 @@ fun PlayerBar(
     status: Status,
     modifier: Modifier = Modifier,
     isAi: Boolean = false,
+    plain: Boolean = false,
+    dimmed: Boolean = false,
 ) {
-    val name = (if (side == Side.WHITE) "Blancs" else "Noirs") + if (isAi) " · IA" else ""
-    val active = side == turn
+    val sideName = stringResource(if (side == Side.WHITE) R.string.white else R.string.black)
+    val name = if (isAi) stringResource(R.string.name_ai, sideName) else sideName
+    val active = side == turn && !dimmed
     val text = when {
-        active && status == Status.CHECKMATE -> "$name · échec et mat"
-        active && status == Status.CHECK -> "$name · échec au roi"
-        active && (status == Status.STALEMATE || status == Status.INSUFFICIENT_MATERIAL) -> "$name · partie nulle"
-        active && isAi -> "$name · réfléchit…"
-        active -> "$name · à vous de jouer"
+        plain -> name
+        active && status == Status.CHECKMATE -> stringResource(R.string.bar_checkmate, name)
+        active && status == Status.CHECK -> stringResource(R.string.bar_check, name)
+        active && (status == Status.STALEMATE || status == Status.INSUFFICIENT_MATERIAL) ->
+            stringResource(R.string.bar_draw, name)
+        active && isAi -> stringResource(R.string.bar_thinking, name)
+        active -> stringResource(R.string.bar_your_turn, name)
         else -> name
     }
     Box(
@@ -483,6 +676,62 @@ fun PlayerBar(
     }
 }
 
+/** Pièces de [side] qui ne sont plus sur l'échiquier, de la plus forte à la plus faible. */
+private fun capturedPieces(position: Position, side: Side): List<Piece> {
+    val initial = mapOf(
+        Kind.QUEEN to 1,
+        Kind.ROOK to 2,
+        Kind.BISHOP to 2,
+        Kind.KNIGHT to 2,
+        Kind.PAWN to 8,
+    )
+    val counts = mutableMapOf<Kind, Int>()
+    for (sq in 0 until 64) {
+        val p = position.board[sq] ?: continue
+        if (p.side == side) counts[p.kind] = (counts[p.kind] ?: 0) + 1
+    }
+    // Les pièces en surplus sont des pions promus : ils ne comptent pas comme des pions pris.
+    val promoted = initial.keys.filter { it != Kind.PAWN }
+        .sumOf { maxOf(0, (counts[it] ?: 0) - initial.getValue(it)) }
+    val result = ArrayList<Piece>()
+    for (kind in listOf(Kind.QUEEN, Kind.ROOK, Kind.BISHOP, Kind.KNIGHT, Kind.PAWN)) {
+        val have = counts[kind] ?: 0
+        val missing = if (kind == Kind.PAWN) {
+            initial.getValue(kind) - have - promoted
+        } else {
+            initial.getValue(kind) - have
+        }
+        repeat(maxOf(0, missing)) { result.add(Piece(kind, side)) }
+    }
+    return result
+}
+
+/** Bande des pièces adverses prises par [capturedBy], affichée entre la barre du joueur et l'échiquier. */
+@Composable
+fun CapturedStrip(capturedBy: Side, position: Position, modifier: Modifier = Modifier) {
+    val captured = remember(position) { capturedPieces(position, capturedBy.other) }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(DarkSquare),
+    ) {
+        val pieceSize = size.height * 0.88f
+        val step = pieceSize * 0.62f
+        val top = (size.height - pieceSize) / 2f
+        var x = size.height * 0.15f
+        var previous: Kind? = null
+        for (piece in captured) {
+            // Petit espace entre deux types de pièces différents.
+            if (previous != null && previous != piece.kind) x += step * 0.5f
+            drawPiece(piece, Offset(x, top), pieceSize)
+            x += step
+            previous = piece.kind
+        }
+    }
+}
+
 @Composable
 fun Board(
     position: Position,
@@ -491,6 +740,8 @@ fun Board(
     checkSquare: Int,
     flipped: Boolean,
     onTap: (Int) -> Unit,
+    aiMove: Move? = null,
+    slideProgress: () -> Float = { 1f },
 ) {
     val measurer = rememberTextMeasurer()
     val currentOnTap by rememberUpdatedState(onTap)
@@ -530,15 +781,38 @@ fun Board(
             }
         }
 
-        for (sq in 0 until 64) {
-            val piece = position.board[sq] ?: continue
-            val origin = Offset((sq % 8) * cell, (sq / 8) * cell)
-            // Tour des Noirs : chaque pièce pivote de 180° sur sa case pour être lue à l'endroit.
+        // Tour des Noirs : chaque pièce pivote de 180° sur sa case pour être lue à l'endroit.
+        fun drawPieceAt(piece: Piece, origin: Offset) {
             withTransform({
                 if (flipped) rotate(180f, pivot = origin + Offset(cell / 2f, cell / 2f))
             }) {
                 drawPiece(piece, origin, cell)
             }
+        }
+
+        // La pièce que l'IA vient de jouer glisse en ligne droite de sa case de départ à sa case
+        // d'arrivée ; elle est dessinée en dernier pour passer au-dessus des autres pièces.
+        for (sq in 0 until 64) {
+            if (aiMove != null && sq == aiMove.to) continue
+            val piece = position.board[sq] ?: continue
+            drawPieceAt(piece, Offset((sq % 8) * cell, (sq / 8) * cell))
+        }
+        if (aiMove != null) {
+            val moving = position.board[aiMove.to]
+            if (moving != null) {
+                val start = Offset((aiMove.from % 8) * cell, (aiMove.from / 8) * cell)
+                val end = Offset((aiMove.to % 8) * cell, (aiMove.to / 8) * cell)
+                val t = slideProgress().coerceIn(0f, 1f)
+                drawPieceAt(moving, start + (end - start) * t)
+            }
+            // Trait rouge entre l'ancienne et la nouvelle case, pour repérer le coup de l'IA.
+            drawLine(
+                color = CheckRed,
+                start = Offset((aiMove.from % 8 + 0.5f) * cell, (aiMove.from / 8 + 0.5f) * cell),
+                end = Offset((aiMove.to % 8 + 0.5f) * cell, (aiMove.to / 8 + 0.5f) * cell),
+                strokeWidth = cell * 0.12f,
+                cap = StrokeCap.Round,
+            )
         }
 
         for (sq in targets) {
@@ -628,8 +902,8 @@ fun EndDialog(
             Text(message, color = TextCream, fontSize = 15.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DialogButton("Rejouer", SelectGold, InkDark, onRestart, Modifier.weight(1f))
-                DialogButton("Quitter", QuitBg, TextCream, onQuit, Modifier.weight(1f))
+                DialogButton(stringResource(R.string.replay), SelectGold, InkDark, onRestart, Modifier.weight(1f))
+                DialogButton(stringResource(R.string.quit), QuitBg, TextCream, onQuit, Modifier.weight(1f))
             }
         }
     }
@@ -645,9 +919,9 @@ fun PromotionDialog(side: Side, onChoose: (Kind) -> Unit, onCancel: () -> Unit) 
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Promotion", color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.promotion), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
-            Text("Choisissez une pièce", color = TextCream, fontSize = 15.sp)
+            Text(stringResource(R.string.choose_piece), color = TextCream, fontSize = 15.sp)
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Kind.QUEEN, Kind.ROOK, Kind.BISHOP, Kind.KNIGHT).forEach { kind ->
@@ -662,6 +936,173 @@ fun PromotionDialog(side: Side, onChoose: (Kind) -> Unit, onCancel: () -> Unit) 
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OptionsDialog(onRules: () -> Unit, onDonate: () -> Unit, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.menu_options), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(16.dp))
+            DialogButton(stringResource(R.string.options_rules), QuitBg, TextCream, onRules, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.options_donate), QuitBg, TextCream, onDonate, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.back), InkDark, TextCream, onClose, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Page de texte défilable (règles du jeu). */
+@Composable
+private fun InfoDialog(title: String, body: String, onBack: () -> Unit) {
+    Dialog(onDismissRequest = onBack) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(title, color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(body, color = TextCream, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(16.dp))
+            DialogButton(stringResource(R.string.back), InkDark, TextCream, onBack, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Bandeau du mode Professeur : ouverture en cours, avancement et dernier coup joué. */
+@Composable
+private fun TeacherPanel(opening: Opening?, step: Int) {
+    val total = opening?.moves?.size ?: 0
+    val last = opening?.moves?.getOrNull(step - 1)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(BarBg)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (opening != null) {
+            Text(
+                stringResource(opening.nameRes),
+                color = SelectGold,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+            )
+        }
+        var progress = stringResource(R.string.teacher_progress, step, total)
+        if (last != null) {
+            progress += " · " + stringResource(R.string.teacher_last, last.substring(0, 2), last.substring(2, 4))
+        }
+        Text(progress, color = TextCream, fontSize = 13.sp)
+        if (step < total) {
+            Text(
+                stringResource(R.string.teacher_hint),
+                color = TextCream.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** Liste des ouvertures du mode Professeur, par pages de [OPENINGS_PER_PAGE]. */
+@Composable
+private fun OpeningPickerDialog(onPick: (Opening) -> Unit, onBack: () -> Unit) {
+    var page by remember { mutableIntStateOf(0) }
+    val pages = (OPENINGS.size + OPENINGS_PER_PAGE - 1) / OPENINGS_PER_PAGE
+    val items = OPENINGS.drop(page * OPENINGS_PER_PAGE).take(OPENINGS_PER_PAGE)
+    Dialog(onDismissRequest = onBack) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.teacher_choose_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items.forEach { opening ->
+                    DialogButton(stringResource(opening.nameRes), InkDark, TextCream, { onPick(opening) }, Modifier.fillMaxWidth())
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DialogButton(
+                    stringResource(R.string.page_previous),
+                    if (page > 0) SelectGold else InkDark,
+                    if (page > 0) InkDark else TextCream.copy(alpha = 0.4f),
+                    { if (page > 0) page-- },
+                    Modifier.weight(1f),
+                )
+                Text(stringResource(R.string.page_indicator, page + 1, pages), color = TextCream, fontSize = 13.sp)
+                DialogButton(
+                    stringResource(R.string.page_next),
+                    if (page < pages - 1) SelectGold else InkDark,
+                    if (page < pages - 1) InkDark else TextCream.copy(alpha = 0.4f),
+                    { if (page < pages - 1) page++ },
+                    Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.back), QuitBg, TextCream, onBack, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun DonateDialog(onBack: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    Dialog(onDismissRequest = onBack) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.options_donate), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(10.dp))
+            Text(stringResource(R.string.donate_text), color = TextCream, fontSize = 15.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(20.dp))
+            DialogButton(
+                stringResource(R.string.donate_open),
+                SelectGold,
+                InkDark,
+                { uriHandler.openUri(DONATE_URL) },
+                Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.back), InkDark, TextCream, onBack, Modifier.fillMaxWidth())
         }
     }
 }
@@ -682,6 +1123,13 @@ private fun DialogButton(
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(
+            label,
+            color = fg,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
     }
 }
