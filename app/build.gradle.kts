@@ -12,7 +12,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.echecs.deuxjoueurs"
+        applicationId = "com.simplechess"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
