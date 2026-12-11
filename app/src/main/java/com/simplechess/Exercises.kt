@@ -23,25 +23,30 @@ package com.simplechess
 import androidx.annotation.StringRes
 
 /**
- * Thème d'un exercice : sert de titre et de regroupement dans le sélecteur. [goalRes] est la
- * consigne affichée pendant la recherche du coup.
+ * Thème d'un exercice : sert de titre et de regroupement dans le sélecteur. [descRes] est la
+ * courte explication affichée à l'entrée dans le thème, [goalRes] la consigne affichée pendant la
+ * recherche du coup.
  */
-enum class ExerciseTheme(@StringRes val labelRes: Int, @StringRes val goalRes: Int = R.string.exercises_find_move) {
-    MATE_IN_1(R.string.theme_mate_in_1, R.string.exercises_find_mate),
-    MATE_IN_2(R.string.theme_mate_in_2, R.string.exercises_find_mate),
-    MATE_IN_3(R.string.theme_mate_in_3, R.string.exercises_find_mate),
-    FORK(R.string.theme_fork),
-    PIN(R.string.theme_pin),
-    SKEWER(R.string.theme_skewer),
-    DOUBLE_ATTACK(R.string.theme_double_attack),
-    DISCOVERED_ATTACK(R.string.theme_discovered_attack),
-    HANGING_PIECE(R.string.theme_hanging_piece),
-    SACRIFICE(R.string.theme_sacrifice),
-    KQ_VS_K(R.string.theme_kq_vs_k, R.string.exercises_find_fast_mate),
-    KR_VS_K(R.string.theme_kr_vs_k, R.string.exercises_find_fast_mate),
-    OPPOSITION(R.string.theme_opposition),
-    PROMOTION(R.string.theme_promotion),
-    ACTIVE_KING(R.string.theme_active_king),
+enum class ExerciseTheme(
+    @StringRes val labelRes: Int,
+    @StringRes val descRes: Int,
+    @StringRes val goalRes: Int = R.string.exercises_find_move,
+) {
+    MATE_IN_1(R.string.theme_mate_in_1, R.string.theme_desc_mate_in_1, R.string.exercises_find_mate),
+    MATE_IN_2(R.string.theme_mate_in_2, R.string.theme_desc_mate_in_2, R.string.exercises_find_mate),
+    MATE_IN_3(R.string.theme_mate_in_3, R.string.theme_desc_mate_in_3, R.string.exercises_find_mate),
+    FORK(R.string.theme_fork, R.string.theme_desc_fork),
+    PIN(R.string.theme_pin, R.string.theme_desc_pin),
+    SKEWER(R.string.theme_skewer, R.string.theme_desc_skewer),
+    DOUBLE_ATTACK(R.string.theme_double_attack, R.string.theme_desc_double_attack),
+    DISCOVERED_ATTACK(R.string.theme_discovered_attack, R.string.theme_desc_discovered_attack),
+    HANGING_PIECE(R.string.theme_hanging_piece, R.string.theme_desc_hanging_piece),
+    SACRIFICE(R.string.theme_sacrifice, R.string.theme_desc_sacrifice),
+    KQ_VS_K(R.string.theme_kq_vs_k, R.string.theme_desc_kq_vs_k, R.string.exercises_find_fast_mate),
+    KR_VS_K(R.string.theme_kr_vs_k, R.string.theme_desc_kr_vs_k, R.string.exercises_find_fast_mate),
+    OPPOSITION(R.string.theme_opposition, R.string.theme_desc_opposition),
+    PROMOTION(R.string.theme_promotion, R.string.theme_desc_promotion),
+    ACTIVE_KING(R.string.theme_active_king, R.string.theme_desc_active_king),
 }
 
 /** Où en est l'exercice en cours. */

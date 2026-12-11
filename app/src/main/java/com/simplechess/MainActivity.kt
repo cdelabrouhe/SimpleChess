@@ -169,6 +169,8 @@ fun ChessApp(onQuit: () -> Unit) {
     var solvedMove by remember { mutableStateOf<Move?>(null) }
     var showSolvedMark by remember { mutableStateOf(false) }
     var exerciseDialog by remember { mutableStateOf(false) }
+    // Explication du thème, affichée une seule fois à l'entrée dans le thème (pas à l'exercice suivant).
+    var introTheme by remember { mutableStateOf<ExerciseTheme?>(null) }
     // Mauvais coup : case visée, marquée d'une croix rouge avant que l'exercice recommence.
     var wrongSquare by remember { mutableIntStateOf(-1) }
     // Dernier coup de l'IA : sert au trait rouge (1 s) et au glissement de la pièce.
@@ -620,6 +622,7 @@ fun ChessApp(onQuit: () -> Unit) {
                 settings = chosen
                 currentOpening = null
                 loadExercises(exercisesOf(theme), 0)
+                introTheme = theme
                 firstLaunch = false
                 pendingExercises = null
             },
@@ -627,6 +630,14 @@ fun ChessApp(onQuit: () -> Unit) {
                 pendingExercises = null
                 newGameOpen = true
             },
+        )
+    }
+
+    introTheme?.let { theme ->
+        MessageDialog(
+            title = stringResource(theme.labelRes),
+            message = stringResource(theme.descRes),
+            onOk = { introTheme = null },
         )
     }
 
