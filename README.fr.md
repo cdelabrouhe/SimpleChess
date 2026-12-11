@@ -3,16 +3,19 @@
 [🇬🇧 English](README.md) · 🇫🇷 Français
 
 Un jeu d'échecs simple pour Android (Kotlin, Jetpack Compose) : jouez contre un ami sur le même
-écran, contre le moteur Stockfish embarqué hors ligne, ou apprenez les grandes ouvertures avec le
-mode Professeur.
+écran, contre le moteur Stockfish embarqué hors ligne, apprenez les grandes ouvertures avec le
+mode Ouvertures, ou entraînez-vous avec le mode Exercices.
 
 Code source : <https://github.com/cdelabrouhe/SimpleChess>
 
 ## Fonctionnalités
 
 - Règles complètes des échecs.
-- Trois modes : **2 joueurs**, **contre l'IA** (4 niveaux) et **Professeur** (110 ouvertures,
-  jouées coup par coup avec le bouton *Coup suivant*).
+- Quatre modes : **2 joueurs**, **contre l'IA** (4 niveaux), **Ouvertures** (110 ouvertures,
+  jouées coup par coup avec le bouton *Coup suivant*) et **Exercices** (trouver le meilleur coup, avec un bouton *Indice*) :
+  mat en 1, 2 et 3 ; fourchette, clouage, enfilade, attaque double, attaque à la découverte,
+  pièce non défendue, sacrifice ; roi et dame ou roi et tour contre roi, opposition, promotion d'un
+  pion et roi actif dans les finales (environ 150 positions, chacune vérifiée avec Stockfish).
 - Anglais, français et espagnol, selon la langue du système.
 
 ## Compilation

@@ -23,7 +23,7 @@ package com.simplechess
 import androidx.annotation.StringRes
 
 /**
- * Une ouverture du mode Professeur : [moves] est la suite de coups en notation UCI
+ * Une ouverture du mode Ouvertures : [moves] est la suite de coups en notation UCI
  * ("e2e4 e7e5 ..."), jouée depuis la position initiale. Stockfish ne fournit pas de livre
  * d'ouvertures : cette liste est maintenue ici (suites vérifiées coup par coup avec python-chess).
  */

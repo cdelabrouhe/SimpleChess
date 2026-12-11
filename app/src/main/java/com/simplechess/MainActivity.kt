@@ -63,7 +63,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,6 +111,12 @@ private const val AI_TRAIL_MS = 1000L
 /** Durée du glissement linéaire de la pièce jouée par l'IA (comprise dans AI_TRAIL_MS). */
 private const val AI_SLIDE_MS = 350
 
+/** Pause avant la réponse de l'adversaire dans le mode Exercices. */
+private const val EXERCISE_REPLY_DELAY_MS = 600L
+
+/** Durée d'affichage de la flèche et de la coche vertes quand un exercice est résolu. */
+private const val EXERCISE_SOLVED_MS = 1000L
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,9 +127,10 @@ class MainActivity : ComponentActivity() {
 
 /**
  * Réglages de la partie : 2 joueurs sur le même écran, un joueur contre Stockfish, ou le mode
- * Professeur (le joueur ne touche pas aux pièces : le bouton « Coup suivant » joue l'ouverture).
+ * Ouvertures (le joueur ne touche pas aux pièces : le bouton « Coup suivant » joue l'ouverture),
+ * ou le mode Exercices (le joueur doit trouver le bon coup d'une position imposée).
  */
-enum class GameMode { TWO_PLAYERS, VS_AI, TEACHER }
+enum class GameMode { TWO_PLAYERS, VS_AI, OPENINGS, EXERCISES }
 
 data class GameSettings(
     val mode: GameMode = GameMode.TWO_PLAYERS,
@@ -143,18 +153,38 @@ fun ChessApp(onQuit: () -> Unit) {
     var firstLaunch by remember { mutableStateOf(true) }
     var newGameOpen by remember { mutableStateOf(true) }
     var aiError by remember { mutableStateOf<String?>(null) }
-    // Mode Professeur : ouverture jouée, nombre de coups déjà joués, et réglages en attente du choix.
-    var teacherOpening by remember { mutableStateOf<Opening?>(null) }
-    var teacherStep by remember { mutableIntStateOf(0) }
-    var pendingTeacher by remember { mutableStateOf<GameSettings?>(null) }
+    // Mode Ouvertures : ouverture jouée, nombre de coups déjà joués, et réglages en attente du choix.
+    var currentOpening by remember { mutableStateOf<Opening?>(null) }
+    var openingStep by remember { mutableIntStateOf(0) }
+    var pendingOpenings by remember { mutableStateOf<GameSettings?>(null) }
+    // Mode Exercices : exercices du thème choisi, exercice en cours, coups de la solution déjà
+    // joués (les deux camps), état de l'exercice et réglages en attente du choix du thème.
+    var exerciseList by remember { mutableStateOf<List<Exercise>>(emptyList()) }
+    var exerciseIndex by remember { mutableIntStateOf(0) }
+    var exerciseStep by remember { mutableIntStateOf(0) }
+    var exerciseState by remember { mutableStateOf(ExerciseState.PLAYING) }
+    var pendingExercises by remember { mutableStateOf<GameSettings?>(null) }
+    // Exercice résolu : dernier coup du joueur, affichage de la flèche et de la coche (1 s), puis
+    // fenêtre « exercice suivant / autre thème ».
+    var solvedMove by remember { mutableStateOf<Move?>(null) }
+    var showSolvedMark by remember { mutableStateOf(false) }
+    var exerciseDialog by remember { mutableStateOf(false) }
+    // Mauvais coup : case visée, marquée d'une croix rouge avant que l'exercice recommence.
+    var wrongSquare by remember { mutableIntStateOf(-1) }
     // Dernier coup de l'IA : sert au trait rouge (1 s) et au glissement de la pièce.
     var aiMoveHint by remember { mutableStateOf<Move?>(null) }
     val slide = remember { Animatable(1f) }
 
+    val exerciseMode = settings.mode == GameMode.EXERCISES
+    val exercise = exerciseList.getOrNull(exerciseIndex)
+
     val status = remember(position) { position.status() }
-    val gameOver = status == Status.CHECKMATE ||
-        status == Status.STALEMATE ||
-        status == Status.INSUFFICIENT_MATERIAL
+    // Mode Exercices : un mat est la solution, pas la fin d'une partie (pas de boîte de fin).
+    val gameOver = !exerciseMode && (
+        status == Status.CHECKMATE ||
+            status == Status.STALEMATE ||
+            status == Status.INSUFFICIENT_MATERIAL
+        )
     val legal = remember(position, selected) {
         if (selected >= 0) position.legalMovesFrom(selected) else emptyList()
     }
@@ -162,33 +192,108 @@ fun ChessApp(onQuit: () -> Unit) {
     val checkSquare = if (inCheck) position.kingSquare(position.turn) else -1
 
     val aiGame = settings.vsAi
-    val teacher = settings.mode == GameMode.TEACHER
+    val openingsMode = settings.mode == GameMode.OPENINGS
     val aiTurn = aiGame && !gameOver && position.turn == settings.aiSide
 
+    // Recommence la partie, ou l'exercice en cours dans le mode Exercices.
     fun restart() {
-        position = Position.initial()
+        position = exerciseList.getOrNull(exerciseIndex)?.let { positionFromFen(it.fen) } ?: Position.initial()
         selected = -1
         pendingPromotion = null
         aiMoveHint = null
-        teacherStep = 0
+        openingStep = 0
+        exerciseStep = 0
+        exerciseState = ExerciseState.PLAYING
+        solvedMove = null
+        showSolvedMark = false
+        exerciseDialog = false
+        wrongSquare = -1
     }
 
-    // Mode Professeur : le bouton « Coup suivant » joue le coup suivant de l'ouverture choisie.
-    fun advanceTeacher() {
-        val opening = teacherOpening ?: return
-        if (teacherStep >= opening.moves.size) return
-        val move = position.findMove(opening.moves[teacherStep]) ?: return
+    fun loadExercises(list: List<Exercise>, index: Int) {
+        exerciseList = list
+        exerciseIndex = index
+        restart()
+    }
+
+    fun nextExercise() {
+        if (exerciseIndex + 1 < exerciseList.size) {
+            exerciseIndex += 1
+            restart()
+        } else {
+            // Dernier exercice du thème : on propose un autre thème.
+            pendingExercises = settings
+        }
+    }
+
+    // Mode Exercices : « Indice » désigne la pièce à jouer, sans dire où elle va.
+    fun exerciseHint() {
+        if (exerciseState != ExerciseState.PLAYING && exerciseState != ExerciseState.WRONG) return
+        val expected = exerciseList.getOrNull(exerciseIndex)?.moves?.getOrNull(exerciseStep) ?: return
+        val move = position.findMove(expected) ?: return
+        exerciseState = ExerciseState.PLAYING
+        wrongSquare = -1
+        selected = move.from
+    }
+
+    // Coup du joueur. Dans le mode Exercices il n'est joué que s'il est dans la solution (ou s'il
+    // donne mat) ; sinon la position ne change pas et l'état passe à WRONG.
+    fun playHumanMove(move: Move) {
+        val current = position
+        val after = current.applyMove(move)
+        selected = -1
+        // Lecture directe de l'état (et non des valeurs calculées à la composition) : cette
+        // fonction peut être appelée depuis une closure périmée du plateau.
+        val inExercise = settings.mode == GameMode.EXERCISES
+        val exercise = exerciseList.getOrNull(exerciseIndex)
+        if (inExercise) {
+            val expected = exercise?.moves?.getOrNull(exerciseStep)?.let { current.findMove(it) }
+            val mate = after.status() == Status.CHECKMATE
+            if (!mate && move != expected) {
+                wrongSquare = move.to
+                exerciseState = ExerciseState.WRONG
+                return
+            }
+            position = after
+            aiMoveHint = null
+            exerciseStep += 1
+            if (mate || exerciseStep >= (exercise?.moves?.size ?: 0)) {
+                solvedMove = move
+                exerciseState = ExerciseState.SOLVED
+            } else {
+                exerciseState = ExerciseState.REPLYING
+            }
+            return
+        }
+        position = after
+        aiMoveHint = null
+    }
+
+    // Mode Ouvertures : le bouton « Coup suivant » joue le coup suivant de l'ouverture choisie.
+    fun advanceOpening() {
+        val opening = currentOpening ?: return
+        if (openingStep >= opening.moves.size) return
+        val move = position.findMove(opening.moves[openingStep]) ?: return
         position = position.applyMove(move)
         selected = -1
         aiMoveHint = move
-        teacherStep += 1
+        openingStep += 1
     }
 
     fun onSquareTapped(sq: Int) {
-        // Mode Professeur : le joueur n'a pas la main sur les pièces.
-        if (teacher) return
+        val mode = settings.mode
+        // Mode Ouvertures : le joueur n'a pas la main sur les pièces.
+        if (mode == GameMode.OPENINGS) return
         val current = position
-        if (aiTurn || pendingPromotion != null) return
+        val liveAiTurn = mode == GameMode.VS_AI && current.turn == settings.aiSide &&
+            current.status().let { it != Status.CHECKMATE && it != Status.STALEMATE && it != Status.INSUFFICIENT_MATERIAL }
+        if (liveAiTurn || pendingPromotion != null) return
+        // Mode Exercices : pas de jeu pendant la réponse de l'adversaire ni une fois résolu.
+        if (mode == GameMode.EXERCISES) {
+            if (exerciseState == ExerciseState.REPLYING || exerciseState == ExerciseState.SOLVED ||
+                exerciseState == ExerciseState.WRONG
+            ) return
+        }
         val currentStatus = current.status()
         if (currentStatus == Status.CHECKMATE ||
             currentStatus == Status.STALEMATE ||
@@ -200,9 +305,7 @@ fun ChessApp(onQuit: () -> Unit) {
         if (moves.size > 1) {
             pendingPromotion = moves
         } else if (moves.size == 1) {
-            position = current.applyMove(moves.first())
-            selected = -1
-            aiMoveHint = null
+            playHumanMove(moves.first())
         } else {
             val p = current.board[sq]
             selected = if (p != null && p.side == current.turn && sq != from) sq else -1
@@ -233,6 +336,46 @@ fun ChessApp(onQuit: () -> Unit) {
         }
     }
 
+    // Mode Exercices : après un bon coup, l'adversaire répond avec le coup prévu par la solution.
+    LaunchedEffect(exerciseState, exerciseStep) {
+        if (exerciseState != ExerciseState.REPLYING) return@LaunchedEffect
+        val current = exerciseList.getOrNull(exerciseIndex) ?: return@LaunchedEffect
+        val reply = current.moves.getOrNull(exerciseStep) ?: return@LaunchedEffect
+        delay(EXERCISE_REPLY_DELAY_MS)
+        val move = position.findMove(reply) ?: return@LaunchedEffect
+        position = position.applyMove(move)
+        selected = -1
+        aiMoveHint = move
+        exerciseStep += 1
+        exerciseState = if (exerciseStep >= (current.moves.size)) {
+            ExerciseState.SOLVED
+        } else {
+            ExerciseState.PLAYING
+        }
+    }
+
+    // Mode Exercices : exercice résolu. Flèche et coche vertes pendant 1 s, puis soit la fenêtre
+    // « exercice suivant / autre thème », soit (dernier exercice du thème) le choix du thème.
+    LaunchedEffect(exerciseState) {
+        if (exerciseState != ExerciseState.SOLVED) return@LaunchedEffect
+        showSolvedMark = true
+        delay(EXERCISE_SOLVED_MS)
+        showSolvedMark = false
+        if (exerciseIndex + 1 >= exerciseList.size) {
+            pendingExercises = settings
+        } else {
+            exerciseDialog = true
+        }
+    }
+
+    // Mode Exercices : mauvais coup. La pièce reste en place, une croix rouge marque la case visée
+    // pendant 1 s, puis l'exercice recommence automatiquement.
+    LaunchedEffect(exerciseState) {
+        if (exerciseState != ExerciseState.WRONG) return@LaunchedEffect
+        delay(EXERCISE_SOLVED_MS)
+        restart()
+    }
+
     // Animation du coup de l'IA, dans un effet à part : l'effet ci-dessus est relancé dès que la
     // position change. La pièce glisse linéairement, le trait rouge reste affiché AI_TRAIL_MS.
     LaunchedEffect(aiMoveHint) {
@@ -248,13 +391,25 @@ fun ChessApp(onQuit: () -> Unit) {
 
     // Deux joueurs : le joueur noir lit la barre du haut à l'envers. Contre l'IA : un seul joueur
     // face à l'écran ; s'il joue les Noirs, le plateau est tourné pour qu'il soit en bas.
-    val topSide = if (aiGame) settings.aiSide else Side.BLACK
-    val bottomSide = if (aiGame) settings.humanSide else Side.WHITE
-    val boardRotated = aiGame && settings.humanSide == Side.BLACK
-    val singleViewer = aiGame || teacher
+    // Exercices : un seul joueur, le camp qui a le trait est en bas.
+    val exerciseSide = exercise?.playerSide ?: Side.WHITE
+    val topSide = if (aiGame) settings.aiSide else if (exerciseMode) exerciseSide.other else Side.BLACK
+    val bottomSide = if (aiGame) settings.humanSide else if (exerciseMode) exerciseSide else Side.WHITE
+    val boardRotated = (aiGame && settings.humanSide == Side.BLACK) ||
+        (exerciseMode && exerciseSide == Side.BLACK)
+    val singleViewer = aiGame || openingsMode || exerciseMode
+    // Exercice résolu : flèche verte de la pièce qui a joué jusqu'au roi mat (ou, sans mat, de la
+    // case de départ à la case d'arrivée) et coche verte sur sa cible.
+    val solvedMark = solvedMove?.takeIf { showSolvedMark }?.let { m ->
+        if (status == Status.CHECKMATE) {
+            SolvedMark(from = m.to, to = position.kingSquare(position.turn))
+        } else {
+            SolvedMark(from = m.from, to = m.to)
+        }
+    }
     // Fin de l'ouverture : plus de joueur « actif », c'est le bouton Menu qui est mis en avant.
-    val teacherDone = teacher && teacherOpening != null && teacherStep >= teacherOpening!!.moves.size
-    val piecesFlipped = if (aiGame) boardRotated else if (teacher) false else position.turn == Side.BLACK
+    val openingDone = openingsMode && currentOpening != null && openingStep >= currentOpening!!.moves.size
+    val piecesFlipped = if (aiGame || exerciseMode) boardRotated else if (openingsMode) false else position.turn == Side.BLACK
 
     Column(
         modifier = Modifier
@@ -275,16 +430,19 @@ fun ChessApp(onQuit: () -> Unit) {
                 status = status,
                 modifier = if (singleViewer) Modifier else Modifier.rotate(180f),
                 isAi = aiGame,
-                plain = teacher,
-                dimmed = teacherDone,
+                plain = openingsMode || exerciseMode,
+                dimmed = openingDone,
             )
             Spacer(Modifier.height(6.dp))
-            CapturedStrip(
-                capturedBy = topSide,
-                position = position,
-                modifier = if (singleViewer) Modifier else Modifier.rotate(180f),
-            )
-            Spacer(Modifier.height(6.dp))
+            // Pas de pièces capturées dans les exercices : la position de départ est incomplète.
+            if (!exerciseMode) {
+                CapturedStrip(
+                    capturedBy = topSide,
+                    position = position,
+                    modifier = if (singleViewer) Modifier else Modifier.rotate(180f),
+                )
+                Spacer(Modifier.height(6.dp))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -299,21 +457,25 @@ fun ChessApp(onQuit: () -> Unit) {
                     onTap = ::onSquareTapped,
                     aiMove = aiMoveHint,
                     slideProgress = { slide.value },
+                    solvedMark = solvedMark,
+                    wrongSquare = if (exerciseState == ExerciseState.WRONG) wrongSquare else -1,
                 )
             }
             Spacer(Modifier.height(6.dp))
-            CapturedStrip(capturedBy = bottomSide, position = position)
-            Spacer(Modifier.height(6.dp))
-            PlayerBar(bottomSide, position.turn, status, plain = teacher, dimmed = teacherDone)
+            if (!exerciseMode) {
+                CapturedStrip(capturedBy = bottomSide, position = position)
+                Spacer(Modifier.height(6.dp))
+            }
+            PlayerBar(bottomSide, position.turn, status, plain = openingsMode || exerciseMode, dimmed = openingDone)
         }
         Spacer(Modifier.height(8.dp))
-        if (teacher) {
-            TeacherPanel(opening = teacherOpening, step = teacherStep)
+        if (openingsMode) {
+            OpeningPanel(opening = currentOpening, step = openingStep)
             Spacer(Modifier.height(8.dp))
-            if (teacherStep < (teacherOpening?.moves?.size ?: 0)) {
+            if (openingStep < (currentOpening?.moves?.size ?: 0)) {
                 ActionButton(
-                    label = stringResource(R.string.teacher_next_move),
-                    onClick = { advanceTeacher() },
+                    label = stringResource(R.string.openings_next_move),
+                    onClick = { advanceOpening() },
                 )
             } else {
                 // Ouverture terminée : le bouton laisse place à un message bien visible.
@@ -324,7 +486,7 @@ fun ChessApp(onQuit: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        stringResource(R.string.teacher_done),
+                        stringResource(R.string.openings_done),
                         color = SelectGold,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Medium,
@@ -333,7 +495,29 @@ fun ChessApp(onQuit: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
         }
-        MenuButton(onClick = { menuOpen = true }, highlighted = teacherDone)
+        if (exerciseMode && exercise != null) {
+            ExercisePanel(
+                exercise = exercise,
+                index = exerciseIndex,
+                total = exerciseList.size,
+                state = exerciseState,
+            )
+            Spacer(Modifier.height(8.dp))
+            if (exerciseState == ExerciseState.SOLVED) {
+                val last = exerciseIndex + 1 >= exerciseList.size
+                ActionButton(
+                    label = stringResource(if (last) R.string.exercises_other_theme else R.string.exercises_next),
+                    onClick = { nextExercise() },
+                )
+            } else {
+                ActionButton(
+                    label = stringResource(R.string.exercises_hint),
+                    onClick = { exerciseHint() },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        MenuButton(onClick = { menuOpen = true }, highlighted = openingDone)
     }
 
     if (menuOpen) {
@@ -359,13 +543,18 @@ fun ChessApp(onQuit: () -> Unit) {
         NewGameDialog(
             initial = settings,
             onStart = { chosen ->
-                if (chosen.mode == GameMode.TEACHER) {
-                    // Le mode Professeur demande d'abord de choisir une ouverture.
-                    pendingTeacher = chosen
+                if (chosen.mode == GameMode.OPENINGS) {
+                    // Le mode Ouvertures demande d'abord de choisir une ouverture.
+                    pendingOpenings = chosen
+                    newGameOpen = false
+                } else if (chosen.mode == GameMode.EXERCISES) {
+                    // Le mode Exercices demande d'abord de choisir un thème.
+                    pendingExercises = chosen
                     newGameOpen = false
                 } else {
                     settings = chosen
-                    teacherOpening = null
+                    currentOpening = null
+                    exerciseList = emptyList()
                     restart()
                     firstLaunch = false
                     newGameOpen = false
@@ -394,17 +583,48 @@ fun ChessApp(onQuit: () -> Unit) {
         }
     }
 
-    pendingTeacher?.let { chosen ->
+    pendingOpenings?.let { chosen ->
         OpeningPickerDialog(
             onPick = { opening ->
                 settings = chosen
-                teacherOpening = opening
+                currentOpening = opening
+                exerciseList = emptyList()
                 restart()
                 firstLaunch = false
-                pendingTeacher = null
+                pendingOpenings = null
             },
             onBack = {
-                pendingTeacher = null
+                pendingOpenings = null
+                newGameOpen = true
+            },
+        )
+    }
+
+    if (exerciseDialog) {
+        ExerciseSolvedDialog(
+            onNext = {
+                exerciseDialog = false
+                nextExercise()
+            },
+            onThemes = {
+                exerciseDialog = false
+                pendingExercises = settings
+            },
+            onClose = { exerciseDialog = false },
+        )
+    }
+
+    pendingExercises?.let { chosen ->
+        ExerciseThemeDialog(
+            onPick = { theme ->
+                settings = chosen
+                currentOpening = null
+                loadExercises(exercisesOf(theme), 0)
+                firstLaunch = false
+                pendingExercises = null
+            },
+            onBack = {
+                pendingExercises = null
                 newGameOpen = true
             },
         )
@@ -423,10 +643,8 @@ fun ChessApp(onQuit: () -> Unit) {
             side = position.turn,
             onChoose = { kind ->
                 val move = moves.firstOrNull { it.promotion == kind } ?: moves.first()
-                position = position.applyMove(move)
-                selected = -1
                 pendingPromotion = null
-                aiMoveHint = null
+                playHumanMove(move)
             },
             onCancel = { pendingPromotion = null },
         )
@@ -489,12 +707,17 @@ fun NewGameDialog(
             SectionLabel(stringResource(R.string.mode))
             ChoiceRow(
                 listOf(stringResource(R.string.mode_two_players), stringResource(R.string.mode_vs_ai)),
-                if (mode == GameMode.TEACHER) -1 else mode.ordinal,
+                if (mode == GameMode.TWO_PLAYERS || mode == GameMode.VS_AI) mode.ordinal else -1,
             ) { mode = GameMode.entries[it] }
             Spacer(Modifier.height(8.dp))
-            ChoiceRow(listOf(stringResource(R.string.mode_teacher)), if (mode == GameMode.TEACHER) 0 else -1) {
-                mode = GameMode.TEACHER
-            }
+            ChoiceRow(
+                listOf(stringResource(R.string.mode_openings), stringResource(R.string.mode_exercises)),
+                when (mode) {
+                    GameMode.OPENINGS -> 0
+                    GameMode.EXERCISES -> 1
+                    else -> -1
+                },
+            ) { mode = if (it == 0) GameMode.OPENINGS else GameMode.EXERCISES }
             if (mode == GameMode.VS_AI) {
                 Spacer(Modifier.height(14.dp))
                 SectionLabel(stringResource(R.string.level))
@@ -509,7 +732,13 @@ fun NewGameDialog(
             }
             Spacer(Modifier.height(20.dp))
             DialogButton(
-                stringResource(if (mode == GameMode.TEACHER) R.string.teacher_start else R.string.start),
+                stringResource(
+                    when (mode) {
+                        GameMode.OPENINGS -> R.string.openings_start
+                        GameMode.EXERCISES -> R.string.exercises_start
+                        else -> R.string.start
+                    },
+                ),
                 SelectGold,
                 InkDark,
                 { onStart(GameSettings(mode, humanSide, level)) },
@@ -741,6 +970,52 @@ fun CapturedStrip(capturedBy: Side, position: Position, modifier: Modifier = Mod
     }
 }
 
+/** Exercice résolu : flèche verte de [from] à [to] et coche verte sur la case [to]. */
+class SolvedMark(val from: Int, val to: Int)
+
+private fun DrawScope.drawSolvedMark(mark: SolvedMark, cell: Float, flipped: Boolean) {
+    fun center(sq: Int) = Offset((sq % 8 + 0.5f) * cell, (sq / 8 + 0.5f) * cell)
+    val start = center(mark.from)
+    val end = center(mark.to)
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val length = kotlin.math.sqrt(dx * dx + dy * dy)
+    if (length > 0f) {
+        val ux = dx / length
+        val uy = dy / length
+        val headLength = cell * 0.4f
+        val headHalf = cell * 0.24f
+        // La flèche s'arrête au bord de la case cible, pour ne pas cacher le roi.
+        val tip = end - Offset(ux, uy) * (cell * 0.32f)
+        val baseCenter = tip - Offset(ux, uy) * headLength
+        val shaftStart = start + Offset(ux, uy) * (cell * 0.3f)
+        val arrowColor = MoveGreen.copy(alpha = 0.92f)
+        // Flèche trop courte (cases voisines) : on ne dessine que la pointe.
+        if ((baseCenter.x - shaftStart.x) * ux + (baseCenter.y - shaftStart.y) * uy > 0f) {
+            drawLine(arrowColor, shaftStart, baseCenter, strokeWidth = cell * 0.16f, cap = StrokeCap.Round)
+        }
+        val head = Path().apply {
+            moveTo(tip.x, tip.y)
+            lineTo(baseCenter.x - uy * headHalf, baseCenter.y + ux * headHalf)
+            lineTo(baseCenter.x + uy * headHalf, baseCenter.y - ux * headHalf)
+            close()
+        }
+        drawPath(head, arrowColor)
+    }
+    // Coche verte sur la cible ; elle pivote avec les pièces pour rester à l'endroit.
+    val c = center(mark.to)
+    withTransform({ if (flipped) rotate(180f, pivot = c) }) {
+        val o = c - Offset(cell / 2f, cell / 2f)
+        val tick = Path().apply {
+            moveTo(o.x + cell * 0.2f, o.y + cell * 0.52f)
+            lineTo(o.x + cell * 0.42f, o.y + cell * 0.74f)
+            lineTo(o.x + cell * 0.82f, o.y + cell * 0.26f)
+        }
+        drawPath(tick, Color.White, style = Stroke(cell * 0.24f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(tick, MoveGreen, style = Stroke(cell * 0.14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
 @Composable
 fun Board(
     position: Position,
@@ -751,6 +1026,8 @@ fun Board(
     onTap: (Int) -> Unit,
     aiMove: Move? = null,
     slideProgress: () -> Float = { 1f },
+    solvedMark: SolvedMark? = null,
+    wrongSquare: Int = -1,
 ) {
     val measurer = rememberTextMeasurer()
     val currentOnTap by rememberUpdatedState(onTap)
@@ -822,6 +1099,18 @@ fun Board(
                 strokeWidth = cell * 0.12f,
                 cap = StrokeCap.Round,
             )
+        }
+
+        if (solvedMark != null) drawSolvedMark(solvedMark, cell, flipped)
+        if (wrongSquare >= 0) {
+            val o = Offset((wrongSquare % 8) * cell, (wrongSquare / 8) * cell)
+            val a = cell * 0.22f
+            val b = cell * 0.78f
+            val w = cell * 0.16f
+            drawLine(Color.White, o + Offset(a, a), o + Offset(b, b), strokeWidth = w * 1.6f, cap = StrokeCap.Round)
+            drawLine(Color.White, o + Offset(b, a), o + Offset(a, b), strokeWidth = w * 1.6f, cap = StrokeCap.Round)
+            drawLine(CheckRed, o + Offset(a, a), o + Offset(b, b), strokeWidth = w, cap = StrokeCap.Round)
+            drawLine(CheckRed, o + Offset(b, a), o + Offset(a, b), strokeWidth = w, cap = StrokeCap.Round)
         }
 
         for (sq in targets) {
@@ -1005,9 +1294,9 @@ private fun InfoDialog(title: String, body: String, onBack: () -> Unit) {
     }
 }
 
-/** Bandeau du mode Professeur : ouverture en cours, avancement et dernier coup joué. */
+/** Bandeau du mode Ouvertures : ouverture en cours, avancement et dernier coup joué. */
 @Composable
-private fun TeacherPanel(opening: Opening?, step: Int) {
+private fun OpeningPanel(opening: Opening?, step: Int) {
     val total = opening?.moves?.size ?: 0
     val last = opening?.moves?.getOrNull(step - 1)
     Column(
@@ -1027,14 +1316,14 @@ private fun TeacherPanel(opening: Opening?, step: Int) {
                 textAlign = TextAlign.Center,
             )
         }
-        var progress = stringResource(R.string.teacher_progress, step, total)
+        var progress = stringResource(R.string.openings_progress, step, total)
         if (last != null) {
-            progress += " · " + stringResource(R.string.teacher_last, last.substring(0, 2), last.substring(2, 4))
+            progress += " · " + stringResource(R.string.openings_last, last.substring(0, 2), last.substring(2, 4))
         }
         Text(progress, color = TextCream, fontSize = 13.sp)
         if (step < total) {
             Text(
-                stringResource(R.string.teacher_hint),
+                stringResource(R.string.openings_hint),
                 color = TextCream.copy(alpha = 0.7f),
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -1043,7 +1332,7 @@ private fun TeacherPanel(opening: Opening?, step: Int) {
     }
 }
 
-/** Liste des ouvertures du mode Professeur, par pages de [OPENINGS_PER_PAGE]. */
+/** Liste des ouvertures du mode Ouvertures, par pages de [OPENINGS_PER_PAGE]. */
 @Composable
 private fun OpeningPickerDialog(onPick: (Opening) -> Unit, onBack: () -> Unit) {
     var page by remember { mutableIntStateOf(0) }
@@ -1057,7 +1346,7 @@ private fun OpeningPickerDialog(onPick: (Opening) -> Unit, onBack: () -> Unit) {
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.teacher_choose_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.openings_choose_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(12.dp))
             Column(
                 modifier = Modifier
@@ -1092,6 +1381,101 @@ private fun OpeningPickerDialog(onPick: (Opening) -> Unit, onBack: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.back), QuitBg, TextCream, onBack, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Bandeau du mode Exercices : thème, numéro de l'exercice, camp à jouer et message d'état. */
+@Composable
+private fun ExercisePanel(exercise: Exercise, index: Int, total: Int, state: ExerciseState) {
+    val side = stringResource(if (exercise.playerSide == Side.WHITE) R.string.exercises_white_to_play else R.string.exercises_black_to_play)
+    val (message, color) = when (state) {
+        ExerciseState.PLAYING -> stringResource(exercise.theme.goalRes) to TextCream.copy(alpha = 0.7f)
+        ExerciseState.WRONG -> stringResource(R.string.exercises_wrong) to CheckRed
+        ExerciseState.REPLYING -> stringResource(R.string.exercises_good_move) to MoveGreen
+        ExerciseState.SOLVED -> stringResource(R.string.exercises_solved) to SelectGold
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(BarBg)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            stringResource(exercise.theme.labelRes),
+            color = SelectGold,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            stringResource(R.string.exercises_progress, index + 1, total) + " · " + side,
+            color = TextCream,
+            fontSize = 13.sp,
+        )
+        Text(message, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+    }
+}
+
+/** Choix du thème des exercices (chaque thème en affiche le nombre). */
+/** Fenêtre affichée 1 s après la résolution d'un exercice (sauf le dernier d'un thème). */
+@Composable
+private fun ExerciseSolvedDialog(onNext: () -> Unit, onThemes: () -> Unit, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                stringResource(R.string.exercises_solved),
+                color = TextCream,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+            DialogButton(stringResource(R.string.exercises_next), SelectGold, InkDark, onNext, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            DialogButton(stringResource(R.string.exercises_other_theme), QuitBg, TextCream, onThemes, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ExerciseThemeDialog(onPick: (ExerciseTheme) -> Unit, onBack: () -> Unit) {
+    Dialog(onDismissRequest = onBack) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.exercises_choose_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                availableThemes().forEach { theme ->
+                    DialogButton(
+                        stringResource(R.string.exercises_theme_entry, stringResource(theme.labelRes), exercisesOf(theme).size),
+                        InkDark,
+                        TextCream,
+                        { onPick(theme) },
+                        Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
             DialogButton(stringResource(R.string.back), QuitBg, TextCream, onBack, Modifier.fillMaxWidth())
         }
     }

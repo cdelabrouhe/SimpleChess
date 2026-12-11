@@ -3,15 +3,19 @@
 🇬🇧 English · [🇫🇷 Français](README.fr.md)
 
 A simple chess game for Android (Kotlin, Jetpack Compose): play a friend on the same screen, play
-the built-in Stockfish engine offline, or learn classic openings with the Teacher mode.
+the built-in Stockfish engine offline, learn classic openings with the Openings mode, or train
+with the Exercises mode.
 
 Source code: <https://github.com/cdelabrouhe/SimpleChess>
 
 ## Features
 
 - Full chess rules.
-- Three modes: **2 players**, **against the AI** (4 levels) and **Teacher** (110 openings, played
-  move by move with the *Next move* button).
+- Four modes: **2 players**, **against the AI** (4 levels), **Openings** (110 openings, played
+  move by move with the *Next move* button) and **Exercises** (find the best move, with a *Hint* button):
+  mate in 1, 2 and 3; fork, pin, skewer, double attack, discovered attack, undefended piece,
+  sacrifice; king and queen or king and rook against king, opposition, pawn promotion and the
+  active king in the endgame (about 150 positions, each checked with Stockfish).
 - English, French and Spanish, following the system language.
 
 ## Build
