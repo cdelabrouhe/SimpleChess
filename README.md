@@ -11,11 +11,17 @@ Source code: <https://github.com/cdelabrouhe/SimpleChess>
 ## Features
 
 - Full chess rules.
-- Four modes: **2 players**, **against the AI** (4 levels), **Openings** (110 openings, played
-  move by move with the *Next move* button) and **Exercises** (find the best move, with a *Hint* button):
-  mate in 1, 2 and 3; fork, pin, skewer, double attack, discovered attack, undefended piece,
-  sacrifice; king and queen or king and rook against king, opposition, pawn promotion and the
-  active king in the endgame (about 150 positions, each checked with Stockfish).
+- Four modes: **2 players**, **against the AI** (4 levels), **Openings** (110 openings grouped in
+  families, studied move by move with the *Next move* button, or in *Test myself* mode where you
+  replay the moves from memory; you can then play on against the AI from the final position) and
+  **Exercises** (find the best move, with a *Hint* button): mate in 1, 2 and 3; fork, pin, skewer,
+  double attack, discovered attack, undefended piece, sacrifice; king and queen or king and rook
+  against king, opposition, pawn promotion and the active king in the endgame (about 775
+  positions; the mates and the endgames are checked by exhaustive search).
+- Chess clock (3+2, 5, 10, 15+10), resignation, and a limited number of *Advice* moves from
+  Stockfish when playing against the AI.
+- The game in progress is saved and can be resumed at the next launch; the exercise and opening
+  you reached are remembered too.
 - English, French and Spanish, following the system language.
 
 ## Build

@@ -21,6 +21,7 @@
 package com.simplechess
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -49,9 +50,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -82,6 +85,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -118,6 +123,12 @@ private const val EXERCISE_REPLY_DELAY_MS = 600L
 /** Durée d'affichage de la flèche et de la coche vertes quand un exercice est résolu. */
 private const val EXERCISE_SOLVED_MS = 1000L
 
+/** Nombre de conseils (coup suggéré par Stockfish) disponibles par partie contre l'IA. */
+private const val ADVICE_PER_GAME = 3
+
+/** Pas de rafraîchissement de la pendule. */
+private const val CLOCK_TICK_MS = 100L
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -137,6 +148,7 @@ data class GameSettings(
     val mode: GameMode = GameMode.TWO_PLAYERS,
     val humanSide: Side = Side.WHITE,
     val level: AiLevel = AiLevel.MEDIUM,
+    val timeControl: TimeControl = TimeControl.NONE,
 ) {
     val vsAi: Boolean get() = mode == GameMode.VS_AI
     val aiSide: Side get() = humanSide.other
@@ -182,16 +194,44 @@ fun ChessApp(onQuit: () -> Unit) {
     // Dernier coup de l'IA : sert au trait rouge (1 s) et au glissement de la pièce.
     var aiMoveHint by remember { mutableStateOf<Move?>(null) }
     val slide = remember { Animatable(1f) }
+    // Pendule : temps restant de chaque camp (parties à 2 joueurs ou contre l'IA avec une cadence).
+    var whiteMs by remember { mutableLongStateOf(0L) }
+    var blackMs by remember { mutableLongStateOf(0L) }
+    // Fin de partie par abandon ou au temps ; l'abandon attend d'abord une confirmation.
+    var manualEnd by remember { mutableStateOf<ManualEnd?>(null) }
+    var resignOpen by remember { mutableStateOf(false) }
+    // Application masquée : la pendule s'arrête.
+    var appPaused by remember { mutableStateOf(false) }
+    // Partie en cours sauvegardée, proposée dans la fenêtre « Nouvelle partie ».
+    val gameSaveStore = remember { GameSaveStore(context) }
+    var savedGame by remember { mutableStateOf(gameSaveStore.load()) }
+    // Position de départ d'une partie contre l'IA lancée depuis une ouverture (null = initiale).
+    var customStart by remember { mutableStateOf<Position?>(null) }
+    // Conseils : coups suggérés restants, conseil affiché, calcul en cours.
+    var adviceLeft by remember { mutableIntStateOf(ADVICE_PER_GAME) }
+    var adviceMove by remember { mutableStateOf<Move?>(null) }
+    var adviceLoading by remember { mutableStateOf(false) }
+    var adviceRequest by remember { mutableIntStateOf(0) }
+    // Test d'ouverture : le joueur rejoue les coups de son camp, l'application joue l'autre camp.
+    var openingTest by remember { mutableStateOf(false) }
+    var testSide by remember { mutableStateOf(Side.WHITE) }
+    var testState by remember { mutableStateOf(OpeningTestState.PLAYING) }
+    var testErrors by remember { mutableIntStateOf(0) }
+    var testRun by remember { mutableIntStateOf(0) }
+    var testSidePicker by remember { mutableStateOf(false) }
+    var continueAiOpen by remember { mutableStateOf(false) }
 
     val exerciseMode = settings.mode == GameMode.EXERCISES
     val exercise = exerciseList.getOrNull(exerciseIndex)
 
     val status = remember(position) { position.status() }
     // Mode Exercices : un mat est la solution, pas la fin d'une partie (pas de boîte de fin).
-    val gameOver = !exerciseMode && (
-        status == Status.CHECKMATE ||
-            status == Status.STALEMATE ||
-            status == Status.INSUFFICIENT_MATERIAL
+    val gameOver = manualEnd != null || (
+        !exerciseMode && (
+            status == Status.CHECKMATE ||
+                status == Status.STALEMATE ||
+                status == Status.INSUFFICIENT_MATERIAL
+            )
         )
     val legal = remember(position, selected) {
         if (selected >= 0) position.legalMovesFrom(selected) else emptyList()
@@ -202,10 +242,14 @@ fun ChessApp(onQuit: () -> Unit) {
     val aiGame = settings.vsAi
     val openingsMode = settings.mode == GameMode.OPENINGS
     val aiTurn = aiGame && !gameOver && position.turn == settings.aiSide
+    val openingTestMode = openingsMode && openingTest
+    val clockEnabled = settings.timeControl.enabled && (settings.mode == GameMode.TWO_PLAYERS || aiGame)
 
     // Recommence la partie, ou l'exercice en cours dans le mode Exercices.
     fun restart() {
-        position = exerciseList.getOrNull(exerciseIndex)?.let { positionFromFen(it.fen) } ?: Position.initial()
+        position = exerciseList.getOrNull(exerciseIndex)?.let { positionFromFen(it.fen) }
+            ?: customStart
+            ?: Position.initial()
         selected = -1
         pendingPromotion = null
         aiMoveHint = null
@@ -216,6 +260,97 @@ fun ChessApp(onQuit: () -> Unit) {
         showSolvedMark = false
         exerciseDialog = false
         wrongSquare = -1
+        whiteMs = settings.timeControl.baseMs
+        blackMs = settings.timeControl.baseMs
+        manualEnd = null
+        resignOpen = false
+        adviceLeft = ADVICE_PER_GAME
+        adviceMove = null
+        testState = OpeningTestState.PLAYING
+        testErrors = 0
+        testRun += 1
+    }
+
+    // Partie à 2 joueurs ou contre l'IA : on garde la partie en cours pour la reprendre au prochain
+    // lancement, et on l'efface dès qu'elle est terminée.
+    fun persistGame() {
+        val mode = settings.mode
+        if (firstLaunch || (mode != GameMode.TWO_PLAYERS && mode != GameMode.VS_AI)) return
+        val ended = manualEnd != null || position.status().let {
+            it == Status.CHECKMATE || it == Status.STALEMATE || it == Status.INSUFFICIENT_MATERIAL
+        }
+        if (ended) {
+            gameSaveStore.clear()
+            savedGame = null
+            return
+        }
+        val game = SavedGame(
+            mode = mode,
+            humanSide = settings.humanSide,
+            level = settings.level,
+            timeControl = settings.timeControl,
+            fen = position.toFen(),
+            startFen = customStart?.toFen(),
+            whiteMs = whiteMs,
+            blackMs = blackMs,
+            adviceLeft = adviceLeft,
+        )
+        gameSaveStore.save(game)
+        savedGame = game
+    }
+
+    fun resumeSavedGame() {
+        val game = savedGame ?: return
+        val restored = runCatching { positionFromFen(game.fen) }.getOrNull() ?: return
+        settings = GameSettings(game.mode, game.humanSide, game.level, game.timeControl)
+        currentOpening = null
+        openingTest = false
+        exerciseList = emptyList()
+        customStart = game.startFen?.let { runCatching { positionFromFen(it) }.getOrNull() }
+        position = restored
+        selected = -1
+        pendingPromotion = null
+        aiMoveHint = null
+        manualEnd = null
+        whiteMs = game.whiteMs
+        blackMs = game.blackMs
+        adviceLeft = game.adviceLeft
+        adviceMove = null
+        firstLaunch = false
+        newGameOpen = false
+    }
+
+    // Temps ajouté à la pendule de [mover] après son coup (incrément de la cadence).
+    fun addIncrement(mover: Side) {
+        val control = settings.timeControl
+        val timed = settings.mode == GameMode.TWO_PLAYERS || settings.mode == GameMode.VS_AI
+        if (!timed || control.incrementMs <= 0L) return
+        if (mover == Side.WHITE) whiteMs += control.incrementMs else blackMs += control.incrementMs
+    }
+
+    // Ouverture étudiée ou testée jusqu'au bout : la suivante sera suggérée au prochain lancement.
+    fun finishOpening(opening: Opening) {
+        val inFamily = openingsOf(opening.family)
+        val idx = inFamily.indexOf(opening)
+        if (idx >= 0) openingProgress.markFinished(opening.family, idx, inFamily.size)
+    }
+
+    // Mode Ouvertures, test : « Indice » désigne la pièce à jouer, sans dire où elle va.
+    fun openingHint() {
+        val opening = currentOpening ?: return
+        if (testState != OpeningTestState.PLAYING) return
+        val mover = if (openingStep % 2 == 0) Side.WHITE else Side.BLACK
+        if (mover != testSide) return
+        val move = opening.moves.getOrNull(openingStep)?.let { position.findMove(it) } ?: return
+        selected = move.from
+    }
+
+    // Conseil : Stockfish (force maximale) suggère un coup au joueur contre l'IA.
+    fun requestAdvice() {
+        if (settings.mode != GameMode.VS_AI || position.turn != settings.humanSide) return
+        if (adviceLeft <= 0 || adviceLoading || adviceMove != null) return
+        adviceLoading = true
+        adviceRequest += 1
     }
 
     fun loadExercises(list: List<Exercise>, index: Int) {
@@ -250,6 +385,27 @@ fun ChessApp(onQuit: () -> Unit) {
         val current = position
         val after = current.applyMove(move)
         selected = -1
+        // Mode Ouvertures, test : seul le coup de l'ouverture est accepté.
+        if (settings.mode == GameMode.OPENINGS && openingTest) {
+            val opening = currentOpening ?: return
+            val bookMove = opening.moves.getOrNull(openingStep)?.let { current.findMove(it) }
+            if (move != bookMove) {
+                testErrors += 1
+                wrongSquare = move.to
+                testState = OpeningTestState.WRONG
+                return
+            }
+            position = after
+            aiMoveHint = null
+            openingStep += 1
+            if (openingStep >= opening.moves.size) {
+                testState = OpeningTestState.DONE
+                finishOpening(opening)
+            } else {
+                testState = OpeningTestState.REPLYING
+            }
+            return
+        }
         // Lecture directe de l'état (et non des valeurs calculées à la composition) : cette
         // fonction peut être appelée depuis une closure périmée du plateau.
         val inExercise = settings.mode == GameMode.EXERCISES
@@ -273,6 +429,7 @@ fun ChessApp(onQuit: () -> Unit) {
             }
             return
         }
+        addIncrement(current.turn)
         position = after
         aiMoveHint = null
     }
@@ -287,17 +444,16 @@ fun ChessApp(onQuit: () -> Unit) {
         aiMoveHint = move
         openingStep += 1
         // Ouverture terminée : au prochain lancement, le sélecteur proposera la suivante.
-        if (openingStep >= opening.moves.size) {
-            val inFamily = openingsOf(opening.family)
-            val idx = inFamily.indexOf(opening)
-            if (idx >= 0) openingProgress.markFinished(opening.family, idx, inFamily.size)
-        }
+        if (openingStep >= opening.moves.size) finishOpening(opening)
     }
 
     fun onSquareTapped(sq: Int) {
         val mode = settings.mode
-        // Mode Ouvertures : le joueur n'a pas la main sur les pièces.
-        if (mode == GameMode.OPENINGS) return
+        // Mode Ouvertures : le joueur n'a la main que pendant un test, sur les coups de son camp.
+        if (mode == GameMode.OPENINGS) {
+            val mover = if (openingStep % 2 == 0) Side.WHITE else Side.BLACK
+            if (!openingTest || testState != OpeningTestState.PLAYING || mover != testSide) return
+        }
         val current = position
         val liveAiTurn = mode == GameMode.VS_AI && current.turn == settings.aiSide &&
             current.status().let { it != Status.CHECKMATE && it != Status.STALEMATE && it != Status.INSUFFICIENT_MATERIAL }
@@ -337,8 +493,9 @@ fun ChessApp(onQuit: () -> Unit) {
             val move = withContext(NonCancellable + Dispatchers.Default) {
                 StockfishPlayer.bestMove(snapshot, level)
             }
-            if (position !== snapshot) return@LaunchedEffect
+            if (position !== snapshot || manualEnd != null) return@LaunchedEffect
             if (move == null) error("AI move not found")
+            addIncrement(snapshot.turn)
             position = snapshot.applyMove(move)
             selected = -1
             aiMoveHint = move
@@ -348,6 +505,107 @@ fun ChessApp(onQuit: () -> Unit) {
             aiError = e.message ?: e.javaClass.simpleName
             settings = settings.copy(mode = GameMode.TWO_PLAYERS)
         }
+    }
+
+    // Pendule : le camp qui a le trait perd du temps ; le drapeau tombe à zéro. Elle s'arrête quand
+    // un menu est ouvert ou que l'application passe à l'arrière-plan.
+    val clockPaused = appPaused || menuOpen || newGameOpen || optionsPage != null || resignOpen ||
+        pendingOpenings != null || pendingExercises != null
+    val clockRunning = clockEnabled && !gameOver && !clockPaused
+    LaunchedEffect(clockRunning) {
+        if (!clockRunning) return@LaunchedEffect
+        var last = SystemClock.elapsedRealtime()
+        while (true) {
+            delay(CLOCK_TICK_MS)
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = now - last
+            last = now
+            val side = position.turn
+            val left = (if (side == Side.WHITE) whiteMs else blackMs) - elapsed
+            if (left <= 0L) {
+                if (side == Side.WHITE) whiteMs = 0L else blackMs = 0L
+                val reason = if (hasMatingMaterial(position, side.other)) EndReason.TIMEOUT else EndReason.TIMEOUT_DRAW
+                manualEnd = ManualEnd(reason, side)
+                return@LaunchedEffect
+            }
+            if (side == Side.WHITE) whiteMs = left else blackMs = left
+        }
+    }
+
+    // Sauvegarde de la partie à chaque changement, et quand l'application passe à l'arrière-plan.
+    LaunchedEffect(position, settings, manualEnd, firstLaunch) {
+        persistGame()
+    }
+    val lifecycle = (context as? ComponentActivity)?.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    appPaused = true
+                    persistGame()
+                }
+                Lifecycle.Event.ON_START -> appPaused = false
+                else -> {}
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
+
+    // Conseil : le coup suggéré disparaît dès que la position change.
+    LaunchedEffect(position) {
+        adviceMove = null
+    }
+    LaunchedEffect(adviceRequest) {
+        if (adviceRequest == 0) return@LaunchedEffect
+        val snapshot = position
+        try {
+            val move = withContext(NonCancellable + Dispatchers.Default) {
+                StockfishPlayer.bestMove(snapshot, AiLevel.MASTER)
+            }
+            if (position === snapshot && move != null) {
+                adviceMove = move
+                adviceLeft -= 1
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Pas de conseil possible : le joueur garde son conseil et poursuit la partie.
+        }
+        adviceLoading = false
+    }
+
+    // Test d'ouverture : l'application joue les coups de l'autre camp, après une courte pause.
+    LaunchedEffect(openingTest, openingStep, testState, testRun) {
+        if (!openingTest || settings.mode != GameMode.OPENINGS) return@LaunchedEffect
+        if (testState != OpeningTestState.PLAYING && testState != OpeningTestState.REPLYING) return@LaunchedEffect
+        val opening = currentOpening ?: return@LaunchedEffect
+        if (openingStep >= opening.moves.size) return@LaunchedEffect
+        val mover = if (openingStep % 2 == 0) Side.WHITE else Side.BLACK
+        if (mover == testSide) {
+            if (testState == OpeningTestState.REPLYING) testState = OpeningTestState.PLAYING
+            return@LaunchedEffect
+        }
+        delay(EXERCISE_REPLY_DELAY_MS)
+        val move = position.findMove(opening.moves[openingStep]) ?: return@LaunchedEffect
+        position = position.applyMove(move)
+        selected = -1
+        aiMoveHint = move
+        openingStep += 1
+        if (openingStep >= opening.moves.size) {
+            testState = OpeningTestState.DONE
+            finishOpening(opening)
+        } else {
+            testState = OpeningTestState.PLAYING
+        }
+    }
+
+    // Test d'ouverture : mauvais coup. Croix rouge pendant 1 s ; la position ne change pas.
+    LaunchedEffect(testState) {
+        if (testState != OpeningTestState.WRONG) return@LaunchedEffect
+        delay(EXERCISE_SOLVED_MS)
+        wrongSquare = -1
+        testState = OpeningTestState.PLAYING
     }
 
     // Mode Exercices : après un bon coup, l'adversaire répond avec le coup prévu par la solution.
@@ -411,10 +669,17 @@ fun ChessApp(onQuit: () -> Unit) {
     // face à l'écran ; s'il joue les Noirs, le plateau est tourné pour qu'il soit en bas.
     // Exercices : un seul joueur, le camp qui a le trait est en bas.
     val exerciseSide = exercise?.playerSide ?: Side.WHITE
-    val topSide = if (aiGame) settings.aiSide else if (exerciseMode) exerciseSide.other else Side.BLACK
-    val bottomSide = if (aiGame) settings.humanSide else if (exerciseMode) exerciseSide else Side.WHITE
+    val topSide = if (aiGame) settings.aiSide
+    else if (exerciseMode) exerciseSide.other
+    else if (openingTestMode) testSide.other
+    else Side.BLACK
+    val bottomSide = if (aiGame) settings.humanSide
+    else if (exerciseMode) exerciseSide
+    else if (openingTestMode) testSide
+    else Side.WHITE
     val boardRotated = (aiGame && settings.humanSide == Side.BLACK) ||
-        (exerciseMode && exerciseSide == Side.BLACK)
+        (exerciseMode && exerciseSide == Side.BLACK) ||
+        (openingTestMode && testSide == Side.BLACK)
     val singleViewer = aiGame || openingsMode || exerciseMode
     // Exercice résolu : flèche verte de la pièce qui a joué jusqu'au roi mat (ou, sans mat, de la
     // case de départ à la case d'arrivée) et coche verte sur sa cible.
@@ -427,7 +692,9 @@ fun ChessApp(onQuit: () -> Unit) {
     }
     // Fin de l'ouverture : plus de joueur « actif », c'est le bouton Menu qui est mis en avant.
     val openingDone = openingsMode && currentOpening != null && openingStep >= currentOpening!!.moves.size
-    val piecesFlipped = if (aiGame || exerciseMode) boardRotated else if (openingsMode) false else position.turn == Side.BLACK
+    val piecesFlipped = if (aiGame || exerciseMode || openingTestMode) boardRotated else if (openingsMode) false else position.turn == Side.BLACK
+    // Conseil : flèche verte (sans coche) du coup suggéré.
+    val adviceMark = adviceMove?.let { SolvedMark(from = it.from, to = it.to, tick = false) }
 
     Column(
         modifier = Modifier
@@ -450,6 +717,7 @@ fun ChessApp(onQuit: () -> Unit) {
                 isAi = aiGame,
                 plain = openingsMode || exerciseMode,
                 dimmed = openingDone,
+                clockMs = if (clockEnabled) (if (topSide == Side.WHITE) whiteMs else blackMs) else null,
             )
             Spacer(Modifier.height(6.dp))
             // Pas de pièces capturées dans les exercices : la position de départ est incomplète.
@@ -475,8 +743,10 @@ fun ChessApp(onQuit: () -> Unit) {
                     onTap = ::onSquareTapped,
                     aiMove = aiMoveHint,
                     slideProgress = { slide.value },
-                    solvedMark = solvedMark,
-                    wrongSquare = if (exerciseState == ExerciseState.WRONG) wrongSquare else -1,
+                    solvedMark = solvedMark ?: adviceMark,
+                    wrongSquare = if (exerciseState == ExerciseState.WRONG ||
+                        (openingTestMode && testState == OpeningTestState.WRONG)
+                    ) wrongSquare else -1,
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -484,32 +754,74 @@ fun ChessApp(onQuit: () -> Unit) {
                 CapturedStrip(capturedBy = bottomSide, position = position)
                 Spacer(Modifier.height(6.dp))
             }
-            PlayerBar(bottomSide, position.turn, status, plain = openingsMode || exerciseMode, dimmed = openingDone)
+            PlayerBar(
+                bottomSide, position.turn, status,
+                plain = openingsMode || exerciseMode,
+                dimmed = openingDone,
+                clockMs = if (clockEnabled) (if (bottomSide == Side.WHITE) whiteMs else blackMs) else null,
+            )
         }
         Spacer(Modifier.height(8.dp))
         if (openingsMode) {
-            OpeningPanel(opening = currentOpening, step = openingStep)
+            OpeningPanel(
+                opening = currentOpening,
+                step = openingStep,
+                test = if (openingTest) testState else null,
+                errors = testErrors,
+            )
             Spacer(Modifier.height(8.dp))
-            if (openingStep < (currentOpening?.moves?.size ?: 0)) {
-                ActionButton(
-                    label = stringResource(R.string.openings_next_move),
-                    onClick = { advanceOpening() },
-                )
-            } else {
-                // Ouverture terminée : le bouton laisse place à un message bien visible.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(R.string.openings_done),
-                        color = SelectGold,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Medium,
+            val openingTotal = currentOpening?.moves?.size ?: 0
+            if (openingTest) {
+                if (testState == OpeningTestState.DONE) {
+                    ActionButton(
+                        label = stringResource(R.string.openings_play_ai),
+                        onClick = { continueAiOpen = true },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton(
+                        label = stringResource(R.string.openings_study),
+                        onClick = {
+                            openingTest = false
+                            restart()
+                        },
+                    )
+                } else {
+                    ActionButton(
+                        label = stringResource(R.string.exercises_hint),
+                        onClick = { openingHint() },
                     )
                 }
+            } else {
+                if (openingStep < openingTotal) {
+                    ActionButton(
+                        label = stringResource(R.string.openings_next_move),
+                        onClick = { advanceOpening() },
+                    )
+                } else {
+                    // Ouverture terminée : un message bien visible, puis la suite possible.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(R.string.openings_done),
+                            color = SelectGold,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    ActionButton(
+                        label = stringResource(R.string.openings_play_ai),
+                        onClick = { continueAiOpen = true },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(
+                    label = stringResource(R.string.openings_test),
+                    onClick = { testSidePicker = true },
+                )
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -535,11 +847,32 @@ fun ChessApp(onQuit: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
         }
+        if (aiGame && !gameOver && (adviceLeft > 0 || adviceLoading)) {
+            ActionButton(
+                label = if (adviceLoading) {
+                    stringResource(R.string.advice_thinking)
+                } else {
+                    stringResource(R.string.advice_button, adviceLeft)
+                },
+                onClick = { requestAdvice() },
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         MenuButton(onClick = { menuOpen = true }, highlighted = openingDone)
     }
 
     if (menuOpen) {
+        val canResign = (settings.mode == GameMode.TWO_PLAYERS || aiGame) && !gameOver
+        val resignAction: (() -> Unit)? = if (canResign) {
+            {
+                menuOpen = false
+                resignOpen = true
+            }
+        } else {
+            null
+        }
         MenuDialog(
+            onResign = resignAction,
             onRestart = {
                 restart()
                 menuOpen = false
@@ -560,6 +893,9 @@ fun ChessApp(onQuit: () -> Unit) {
     if (newGameOpen) {
         NewGameDialog(
             initial = settings,
+            canResume = savedGame != null &&
+                (firstLaunch || settings.mode == GameMode.OPENINGS || settings.mode == GameMode.EXERCISES),
+            onResume = { resumeSavedGame() },
             onStart = { chosen ->
                 if (chosen.mode == GameMode.OPENINGS) {
                     // Le mode Ouvertures demande d'abord de choisir une famille, puis une ouverture.
@@ -572,6 +908,8 @@ fun ChessApp(onQuit: () -> Unit) {
                 } else {
                     settings = chosen
                     currentOpening = null
+                    openingTest = false
+                    customStart = null
                     exerciseList = emptyList()
                     restart()
                     firstLaunch = false
@@ -620,6 +958,8 @@ fun ChessApp(onQuit: () -> Unit) {
                 onPick = { opening ->
                     settings = chosen
                     currentOpening = opening
+                    openingTest = false
+                    customStart = null
                     exerciseList = emptyList()
                     restart()
                     firstLaunch = false
@@ -650,6 +990,8 @@ fun ChessApp(onQuit: () -> Unit) {
             onPick = { theme ->
                 settings = chosen
                 currentOpening = null
+                openingTest = false
+                customStart = null
                 val list = exercisesOf(theme)
                 loadExercises(list, exerciseProgress.nextIndex(theme, list.size))
                 introTheme = theme
@@ -691,8 +1033,66 @@ fun ChessApp(onQuit: () -> Unit) {
         )
     }
 
+    if (resignOpen) {
+        ResignDialog(
+            vsAi = aiGame,
+            humanSide = settings.humanSide,
+            onResign = { loser ->
+                manualEnd = ManualEnd(EndReason.RESIGN, loser)
+                resignOpen = false
+            },
+            onCancel = { resignOpen = false },
+        )
+    }
+
+    if (testSidePicker) {
+        TestSideDialog(
+            onPick = { side ->
+                testSidePicker = false
+                testSide = side
+                openingTest = true
+                restart()
+            },
+            onCancel = { testSidePicker = false },
+        )
+    }
+
+    if (continueAiOpen) {
+        ContinueAiDialog(
+            initialSide = if (openingTest) testSide else Side.WHITE,
+            initialLevel = settings.level,
+            onStart = { side, level ->
+                continueAiOpen = false
+                val start = position
+                settings = GameSettings(GameMode.VS_AI, side, level)
+                currentOpening = null
+                openingTest = false
+                exerciseList = emptyList()
+                customStart = start
+                restart()
+            },
+            onCancel = { continueAiOpen = false },
+        )
+    }
+
     if (gameOver) {
-        val (title, message) = when (status) {
+        val end = manualEnd
+        val (title, message) = if (end != null) {
+            when (end.reason) {
+                EndReason.RESIGN -> stringResource(R.string.resign_title) to when {
+                    aiGame -> stringResource(R.string.resign_end_you)
+                    end.loser == Side.WHITE -> stringResource(R.string.resign_end_white)
+                    else -> stringResource(R.string.resign_end_black)
+                }
+                EndReason.TIMEOUT -> stringResource(R.string.timeout_title) to when {
+                    aiGame && end.loser == settings.humanSide -> stringResource(R.string.ai_wins)
+                    aiGame -> stringResource(R.string.you_win)
+                    end.loser == Side.WHITE -> stringResource(R.string.black_wins)
+                    else -> stringResource(R.string.white_wins)
+                }
+                EndReason.TIMEOUT_DRAW -> stringResource(R.string.draw_title) to stringResource(R.string.timeout_draw_message)
+            }
+        } else when (status) {
             Status.CHECKMATE -> {
                 val loser = position.turn
                 stringResource(R.string.checkmate_title) to when {
@@ -718,6 +1118,8 @@ fun ChessApp(onQuit: () -> Unit) {
 @Composable
 fun NewGameDialog(
     initial: GameSettings,
+    canResume: Boolean = false,
+    onResume: () -> Unit = {},
     onStart: (GameSettings) -> Unit,
     onCancel: () -> Unit,
     onOptions: () -> Unit,
@@ -727,7 +1129,9 @@ fun NewGameDialog(
     var mode by remember { mutableStateOf(initial.mode) }
     var humanSide by remember { mutableStateOf(initial.humanSide) }
     var level by remember { mutableStateOf(initial.level) }
+    var timeControl by remember { mutableStateOf(initial.timeControl) }
     val levels = AiLevel.entries
+    val controls = TimeControl.entries
 
     Dialog(
         onDismissRequest = { if (cancellable) onCancel() },
@@ -740,11 +1144,16 @@ fun NewGameDialog(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
                 .background(BarBg)
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(stringResource(R.string.new_game), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(16.dp))
+            if (canResume) {
+                DialogButton(stringResource(R.string.resume_game), SelectGold, InkDark, onResume, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(16.dp))
+            }
             SectionLabel(stringResource(R.string.mode))
             ChoiceRow(
                 listOf(stringResource(R.string.mode_two_players), stringResource(R.string.mode_vs_ai)),
@@ -771,6 +1180,13 @@ fun NewGameDialog(
                     humanSide = if (it == 0) Side.WHITE else Side.BLACK
                 }
             }
+            if (mode == GameMode.TWO_PLAYERS || mode == GameMode.VS_AI) {
+                Spacer(Modifier.height(14.dp))
+                SectionLabel(stringResource(R.string.clock_section))
+                ChoiceRow(controls.take(3).map { stringResource(it.labelRes) }, controls.indexOf(timeControl)) { timeControl = controls[it] }
+                Spacer(Modifier.height(8.dp))
+                ChoiceRow(controls.drop(3).map { stringResource(it.labelRes) }, controls.indexOf(timeControl) - 3) { timeControl = controls[it + 3] }
+            }
             Spacer(Modifier.height(20.dp))
             DialogButton(
                 stringResource(
@@ -782,7 +1198,7 @@ fun NewGameDialog(
                 ),
                 SelectGold,
                 InkDark,
-                { onStart(GameSettings(mode, humanSide, level)) },
+                { onStart(GameSettings(mode, humanSide, level, timeControl)) },
                 Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(10.dp))
@@ -863,6 +1279,27 @@ fun MenuButton(onClick: () -> Unit, modifier: Modifier = Modifier, highlighted: 
     }
 }
 
+/** Bouton secondaire (gris) sur toute la largeur. */
+@Composable
+fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(QuitBg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = TextCream,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
 /** Bouton doré sur toute la largeur. */
 @Composable
 fun ActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -886,6 +1323,7 @@ fun ActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun MenuDialog(
+    onResign: (() -> Unit)? = null,
     onRestart: () -> Unit,
     onNewGame: () -> Unit,
     onOptions: () -> Unit,
@@ -905,6 +1343,10 @@ fun MenuDialog(
             DialogButton(stringResource(R.string.menu_restart), SelectGold, InkDark, onRestart, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             DialogButton(stringResource(R.string.menu_new_game), QuitBg, TextCream, onNewGame, Modifier.fillMaxWidth())
+            if (onResign != null) {
+                Spacer(Modifier.height(10.dp))
+                DialogButton(stringResource(R.string.menu_resign), QuitBg, TextCream, onResign, Modifier.fillMaxWidth())
+            }
             Spacer(Modifier.height(10.dp))
             DialogButton(stringResource(R.string.menu_options), QuitBg, TextCream, onOptions, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
@@ -924,6 +1366,7 @@ fun PlayerBar(
     isAi: Boolean = false,
     plain: Boolean = false,
     dimmed: Boolean = false,
+    clockMs: Long? = null,
 ) {
     val sideName = stringResource(if (side == Side.WHITE) R.string.white else R.string.black)
     val name = if (isAi) stringResource(R.string.name_ai, sideName) else sideName
@@ -952,6 +1395,17 @@ fun PlayerBar(
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
         )
+        if (clockMs != null) {
+            Text(
+                text = formatClock(clockMs),
+                color = if (clockMs < 10_000L) CheckRed else if (active) InkDark else TextCream,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 12.dp),
+            )
+        }
     }
 }
 
@@ -1011,8 +1465,11 @@ fun CapturedStrip(capturedBy: Side, position: Position, modifier: Modifier = Mod
     }
 }
 
-/** Exercice résolu : flèche verte de [from] à [to] et coche verte sur la case [to]. */
-class SolvedMark(val from: Int, val to: Int)
+/**
+ * Exercice résolu : flèche verte de [from] à [to] et coche verte sur la case [to]. Sans [tick],
+ * seule la flèche est dessinée (coup conseillé).
+ */
+class SolvedMark(val from: Int, val to: Int, val tick: Boolean = true)
 
 private fun DrawScope.drawSolvedMark(mark: SolvedMark, cell: Float, flipped: Boolean) {
     fun center(sq: Int) = Offset((sq % 8 + 0.5f) * cell, (sq / 8 + 0.5f) * cell)
@@ -1043,6 +1500,7 @@ private fun DrawScope.drawSolvedMark(mark: SolvedMark, cell: Float, flipped: Boo
         }
         drawPath(head, arrowColor)
     }
+    if (!mark.tick) return
     // Coche verte sur la cible ; elle pivote avec les pièces pour rester à l'endroit.
     val c = center(mark.to)
     withTransform({ if (flipped) rotate(180f, pivot = c) }) {
@@ -1337,7 +1795,7 @@ private fun InfoDialog(title: String, body: String, onBack: () -> Unit) {
 
 /** Bandeau du mode Ouvertures : ouverture en cours, avancement et dernier coup joué. */
 @Composable
-private fun OpeningPanel(opening: Opening?, step: Int) {
+private fun OpeningPanel(opening: Opening?, step: Int, test: OpeningTestState? = null, errors: Int = 0) {
     val total = opening?.moves?.size ?: 0
     val last = opening?.moves?.getOrNull(step - 1)
     Column(
@@ -1362,7 +1820,15 @@ private fun OpeningPanel(opening: Opening?, step: Int) {
             progress += " · " + stringResource(R.string.openings_last, last.substring(0, 2), last.substring(2, 4))
         }
         Text(progress, color = TextCream, fontSize = 13.sp)
-        if (step < total) {
+        if (test != null) {
+            val (message, color) = when (test) {
+                OpeningTestState.PLAYING -> stringResource(R.string.openings_test_play) to TextCream.copy(alpha = 0.7f)
+                OpeningTestState.WRONG -> stringResource(R.string.openings_test_wrong) to CheckRed
+                OpeningTestState.REPLYING -> stringResource(R.string.exercises_good_move) to MoveGreen
+                OpeningTestState.DONE -> stringResource(R.string.openings_test_done, errors) to SelectGold
+            }
+            Text(message, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        } else if (step < total) {
             Text(
                 stringResource(R.string.openings_hint),
                 color = TextCream.copy(alpha = 0.7f),
@@ -1566,6 +2032,98 @@ private fun ExerciseThemeDialog(onPick: (ExerciseTheme) -> Unit, onBack: () -> U
             }
             Spacer(Modifier.height(12.dp))
             DialogButton(stringResource(R.string.back), QuitBg, TextCream, onBack, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Abandon : contre l'IA une simple confirmation, à deux joueurs on choisit qui abandonne. */
+@Composable
+private fun ResignDialog(vsAi: Boolean, humanSide: Side, onResign: (Side) -> Unit, onCancel: () -> Unit) {
+    Dialog(onDismissRequest = onCancel) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.resign_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(6.dp))
+            if (vsAi) {
+                Text(stringResource(R.string.resign_confirm_ai), color = TextCream, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                DialogButton(stringResource(R.string.menu_resign), SelectGold, InkDark, { onResign(humanSide) }, Modifier.fillMaxWidth())
+            } else {
+                Text(stringResource(R.string.resign_which), color = TextCream, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(16.dp))
+                DialogButton(stringResource(R.string.resign_white), SelectGold, InkDark, { onResign(Side.WHITE) }, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                DialogButton(stringResource(R.string.resign_black), SelectGold, InkDark, { onResign(Side.BLACK) }, Modifier.fillMaxWidth())
+            }
+            Spacer(Modifier.height(8.dp))
+            DialogButton(stringResource(R.string.cancel), InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Test d'ouverture : choix du camp que le joueur rejoue. */
+@Composable
+private fun TestSideDialog(onPick: (Side) -> Unit, onCancel: () -> Unit) {
+    Dialog(onDismissRequest = onCancel) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.openings_test), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(16.dp))
+            SectionLabel(stringResource(R.string.you_play))
+            ChoiceRow(listOf(stringResource(R.string.play_white), stringResource(R.string.play_black)), -1) {
+                onPick(if (it == 0) Side.WHITE else Side.BLACK)
+            }
+            Spacer(Modifier.height(12.dp))
+            DialogButton(stringResource(R.string.cancel), InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Fin d'une ouverture : continuer la partie contre Stockfish depuis la position atteinte. */
+@Composable
+private fun ContinueAiDialog(
+    initialSide: Side,
+    initialLevel: AiLevel,
+    onStart: (Side, AiLevel) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var side by remember { mutableStateOf(initialSide) }
+    var level by remember { mutableStateOf(initialLevel) }
+    val levels = AiLevel.entries
+    Dialog(onDismissRequest = onCancel) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.continue_ai_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(16.dp))
+            SectionLabel(stringResource(R.string.level))
+            ChoiceRow(levels.take(2).map { stringResource(it.labelRes) }, levels.indexOf(level)) { level = levels[it] }
+            Spacer(Modifier.height(8.dp))
+            ChoiceRow(levels.drop(2).map { stringResource(it.labelRes) }, levels.indexOf(level) - 2) { level = levels[it + 2] }
+            Spacer(Modifier.height(14.dp))
+            SectionLabel(stringResource(R.string.you_play))
+            ChoiceRow(listOf(stringResource(R.string.play_white), stringResource(R.string.play_black)), if (side == Side.WHITE) 0 else 1) {
+                side = if (it == 0) Side.WHITE else Side.BLACK
+            }
+            Spacer(Modifier.height(20.dp))
+            DialogButton(stringResource(R.string.start), SelectGold, InkDark, { onStart(side, level) }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            DialogButton(stringResource(R.string.cancel), InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
         }
     }
 }

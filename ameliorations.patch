@@ -1,0 +1,2022 @@
+diff --git a/.gitignore b/.gitignore
+index 0e8ae0b..f634ac0 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -34,3 +34,6 @@ _backup_before_ai/
+ .DS_Store
+ Thumbs.db
+ *.log
++
++# Artefacts de build de la variante release (générés par Android Studio)
++app/release/
+diff --git a/README.fr.md b/README.fr.md
+index 12f0bf2..e306972 100644
+--- a/README.fr.md
++++ b/README.fr.md
+@@ -11,11 +11,18 @@ Code source : <https://github.com/cdelabrouhe/SimpleChess>
+ ## Fonctionnalités
+ 
+ - Règles complètes des échecs.
+-- Quatre modes : **2 joueurs**, **contre l'IA** (4 niveaux), **Ouvertures** (110 ouvertures,
+-  jouées coup par coup avec le bouton *Coup suivant*) et **Exercices** (trouver le meilleur coup, avec un bouton *Indice*) :
++- Quatre modes : **2 joueurs**, **contre l'IA** (4 niveaux), **Ouvertures** (110 ouvertures
++  classées par familles, étudiées coup par coup avec le bouton *Coup suivant*, ou en mode
++  *Me tester* où l'on rejoue les coups de mémoire ; on peut ensuite continuer contre l'IA depuis la
++  position finale) et **Exercices** (trouver le meilleur coup, avec un bouton *Indice*) :
+   mat en 1, 2 et 3 ; fourchette, clouage, enfilade, attaque double, attaque à la découverte,
+   pièce non défendue, sacrifice ; roi et dame ou roi et tour contre roi, opposition, promotion d'un
+-  pion et roi actif dans les finales (environ 150 positions, chacune vérifiée avec Stockfish).
++  pion et roi actif dans les finales (environ 775 positions ; les mats et les finales sont vérifiés
++  par recherche exhaustive).
++- Pendule (3+2, 5, 10, 15+10), abandon, et un nombre limité de *Conseils* (coup suggéré par
++  Stockfish) en jouant contre l'IA.
++- La partie en cours est sauvegardée et peut être reprise au lancement suivant ; l'exercice et
++  l'ouverture atteints sont aussi mémorisés.
+ - Anglais, français et espagnol, selon la langue du système.
+ 
+ ## Compilation
+diff --git a/README.md b/README.md
+index 6909ede..24f8c23 100644
+--- a/README.md
++++ b/README.md
+@@ -11,11 +11,17 @@ Source code: <https://github.com/cdelabrouhe/SimpleChess>
+ ## Features
+ 
+ - Full chess rules.
+-- Four modes: **2 players**, **against the AI** (4 levels), **Openings** (110 openings, played
+-  move by move with the *Next move* button) and **Exercises** (find the best move, with a *Hint* button):
+-  mate in 1, 2 and 3; fork, pin, skewer, double attack, discovered attack, undefended piece,
+-  sacrifice; king and queen or king and rook against king, opposition, pawn promotion and the
+-  active king in the endgame (about 150 positions, each checked with Stockfish).
++- Four modes: **2 players**, **against the AI** (4 levels), **Openings** (110 openings grouped in
++  families, studied move by move with the *Next move* button, or in *Test myself* mode where you
++  replay the moves from memory; you can then play on against the AI from the final position) and
++  **Exercises** (find the best move, with a *Hint* button): mate in 1, 2 and 3; fork, pin, skewer,
++  double attack, discovered attack, undefended piece, sacrifice; king and queen or king and rook
++  against king, opposition, pawn promotion and the active king in the endgame (about 775
++  positions; the mates and the endgames are checked by exhaustive search).
++- Chess clock (3+2, 5, 10, 15+10), resignation, and a limited number of *Advice* moves from
++  Stockfish when playing against the AI.
++- The game in progress is saved and can be resumed at the next launch; the exercise and opening
++  you reached are remembered too.
+ - English, French and Spanish, following the system language.
+ 
+ ## Build
+diff --git a/app/release/baselineProfiles/0/app-release.dm b/app/release/baselineProfiles/0/app-release.dm
+deleted file mode 100644
+index 2b487fd9849b46f4548849d1bba7c7bfea259a87..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 7659
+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
+
+diff --git a/app/release/baselineProfiles/1/app-release.dm b/app/release/baselineProfiles/1/app-release.dm
+deleted file mode 100644
+index 2db2da9d800099f9aba19cbf5de40a3964397591..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 7607
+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
+JER=tZ{sr_2ckBQF
+
+diff --git a/app/release/output-metadata.json b/app/release/output-metadata.json
+deleted file mode 100644
+index d2b76c1..0000000
+--- a/app/release/output-metadata.json
++++ /dev/null
+@@ -1,37 +0,0 @@
+-{
+-  "version": 3,
+-  "artifactType": {
+-    "type": "APK",
+-    "kind": "Directory"
+-  },
+-  "applicationId": "com.simplechess",
+-  "variantName": "release",
+-  "elements": [
+-    {
+-      "type": "SINGLE",
+-      "filters": [],
+-      "attributes": [],
+-      "versionCode": 1,
+-      "versionName": "1.0",
+-      "outputFile": "app-release.apk"
+-    }
+-  ],
+-  "elementType": "File",
+-  "baselineProfiles": [
+-    {
+-      "minApi": 28,
+-      "maxApi": 30,
+-      "baselineProfiles": [
+-        "baselineProfiles/1/app-release.dm"
+-      ]
+-    },
+-    {
+-      "minApi": 31,
+-      "maxApi": 2147483647,
+-      "baselineProfiles": [
+-        "baselineProfiles/0/app-release.dm"
+-      ]
+-    }
+-  ],
+-  "minSdkVersionForDexing": 26
+-}
+\ No newline at end of file
+diff --git a/app/src/main/java/com/simplechess/Exercises.kt b/app/src/main/java/com/simplechess/Exercises.kt
+index 4f16e94..35a6103 100644
+--- a/app/src/main/java/com/simplechess/Exercises.kt
++++ b/app/src/main/java/com/simplechess/Exercises.kt
+@@ -198,6 +198,20 @@ val EXERCISES: List<Exercise> = listOf(
+     Exercise(ExerciseTheme.MATE_IN_1, "1n3k1b/3b1B2/1pp3p1/1p1P4/3P3B/1P2P1P1/4rP1r/R4KNR b - - 2 21", "h2f2"),
+     Exercise(ExerciseTheme.MATE_IN_1, "2bq2n1/n4p2/3b4/1pP2B2/5Pp1/P3P1pk/3P3r/R1BQ1KR1 w - - 0 25", "d1g4"),
+     Exercise(ExerciseTheme.MATE_IN_1, "r1b1k2r/1R1p2bp/3p4/1n3P2/1p1P2p1/3Bn2P/3q2P1/1K4NR b kq - 0 28", "b5c3"),
++    Exercise(ExerciseTheme.MATE_IN_1, "4k3/3ppp2/5p1P/4P3/KPn5/8/8/1Q5Q w - - 0 1", "h1a8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "8/5k2/q7/8/4P3/4P3/3K4/5q2 b - - 0 1", "a6d3"),
++    Exercise(ExerciseTheme.MATE_IN_1, "b4k2/2R1ppp1/4pp2/4Q3/8/2P1K3/8/8 w - - 0 1", "c7c8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "8/3q4/1k6/6p1/4pPPP/5PPP/1N4K1/4r3 b - - 0 1", "d7d2"),
++    Exercise(ExerciseTheme.MATE_IN_1, "3k4/2ppp3/2pp4/8/1P2P3/2QP4/1K1N4/8 w - - 0 1", "c3h8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "5k2/4ppp1/1R3p2/8/8/5KP1/4P1P1/B7 w - - 0 1", "b6b8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "4k3/4pp2/3pp3/2Q5/4P3/8/5K2/7R w - - 0 1", "c5c8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "8/2q2p2/1p2k3/8/4q3/3PPP2/4PP2/4K3 b - - 0 1", "c7c1"),
++    Exercise(ExerciseTheme.MATE_IN_1, "2k5/1pp1R3/1pr5/8/6K1/8/8/7R w - - 0 1", "h1h8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "6k1/n5pp/4PQ1p/8/4Q3/P1P5/6K1/8 w - - 0 1", "f6d8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "4k3/3ppp2/5p2/8/5K2/8/RP6/8 w - - 0 1", "a2a8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "k7/pp6/ppB5/8/8/8/2K5/7R w - - 0 1", "h1h8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "3k4/3ppR2/2pp4/1N6/8/8/K7/2q5 w - - 0 1", "f7f8"),
++    Exercise(ExerciseTheme.MATE_IN_1, "8/k4p2/8/8/8/r7/2PPP3/3K4 b - - 0 1", "a3a1"),
+     // Mat en 2
+     Exercise(ExerciseTheme.MATE_IN_2, "4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16", "b3b8 d7b8 d1d8"),
+     Exercise(ExerciseTheme.MATE_IN_2, "r1b2k1r/p1b1nppp/2p5/2B1p2P/Pp4Pq/1NPR4/5P2/R2QK1N1 w Q - 2 17", "d3d8 c7d8 d1d8"),
+@@ -271,6 +285,24 @@ val EXERCISES: List<Exercise> = listOf(
+     Exercise(ExerciseTheme.MATE_IN_2, "1r2kb1r/p3pp1p/Bp5n/3K4/2P2B2/P5p1/RPq2PP1/6N1 b k - 2 22", "c2d3 d5e5 h6g4"),
+     Exercise(ExerciseTheme.MATE_IN_2, "4kb1r/p1Q4p/1p1p1n2/3P4/1P2P3/B4K2/P2q1PPP/R4B1R w - - 6 22", "f1b5 f6d7 c7d7"),
+     Exercise(ExerciseTheme.MATE_IN_2, "1n2kbn1/4p3/1p6/p5p1/R1P3qr/1P2pb1p/3P3P/1NB2K1R b - - 2 20", "g4g2 f1e1 g2h1"),
++    Exercise(ExerciseTheme.MATE_IN_2, "4k3/3ppp2/2P5/1P2N3/3K4/5Q2/8/8 w - - 0 1", "c6c7 e8f8 f3f7"),
++    Exercise(ExerciseTheme.MATE_IN_2, "6b1/6k1/4Q1pp/5pR1/n7/P7/8/3K4 w - - 0 1", "g5g6 g7h8 e6g8"),
++    Exercise(ExerciseTheme.MATE_IN_2, "8/7p/k3n3/1p5r/n3p3/3P4/3P4/2K5 b - - 0 1", "h5h1 c1c2 e6d4"),
++    Exercise(ExerciseTheme.MATE_IN_2, "5q2/4Q3/7k/6pp/4R1p1/8/4P1K1/8 w - - 0 1", "e4e6 f8f6 e6f6"),
++    Exercise(ExerciseTheme.MATE_IN_2, "6k1/8/8/2R5/6P1/3q3P/7K/2q5 b - - 0 1", "c1f4 h2h1 d3f1"),
++    Exercise(ExerciseTheme.MATE_IN_2, "8/4k3/8/8/6B1/8/2q1n3/K7 b - - 0 1", "e2c3 g4d1 c2c1"),
++    Exercise(ExerciseTheme.MATE_IN_2, "7q/8/8/5k2/1B6/6P1/6PP/7K b - - 0 1", "h8a1 b4e1 a1e1"),
++    Exercise(ExerciseTheme.MATE_IN_2, "1k6/2q5/R3p1p1/1Pp5/8/K7/7q/8 b - - 0 1", "c7g3 a3a4 h2a2"),
++    Exercise(ExerciseTheme.MATE_IN_2, "7Q/3k4/3pp3/2p1p3/8/2PQ4/1K6/8 w - - 0 1", "d3b5 d7e7 b5e8"),
++    Exercise(ExerciseTheme.MATE_IN_2, "8/8/k7/2p5/5pqP/6PP/4n2K/1R6 b - - 0 1", "g4g3 h2h1 g3h3"),
++    Exercise(ExerciseTheme.MATE_IN_2, "k7/1p6/1p6/4r3/8/8/1R5B/2K5 w - - 0 1", "h2e5 a8a7 b2a2"),
++    Exercise(ExerciseTheme.MATE_IN_2, "k7/pp4R1/pp4B1/8/2r5/8/1K6/8 w - - 0 1", "g7g8 c4c8 g8c8"),
++    Exercise(ExerciseTheme.MATE_IN_2, "8/7k/6pp/6pp/4R3/8/1B6/3K4 w - - 0 1", "e4e8 h5h4 e8h8"),
++    Exercise(ExerciseTheme.MATE_IN_2, "r3k3/8/8/8/B7/1ppPPP1p/4PP1n/4K3 b - - 0 1", "a8a4 e1d1 a4a1"),
++    Exercise(ExerciseTheme.MATE_IN_2, "8/q4q2/8/k7/8/PP6/1P6/K7 b - - 0 1", "f7b3 a1b1 a7g1"),
++    Exercise(ExerciseTheme.MATE_IN_2, "2k1N3/5q2/8/7n/8/6PP/7K/8 b - - 0 1", "f7f2 h2h1 h5g3"),
++    Exercise(ExerciseTheme.MATE_IN_2, "8/7k/7p/8/1r6/6Q1/5K2/3Q4 w - - 0 1", "d1d7 h7h8 d7g7"),
++    Exercise(ExerciseTheme.MATE_IN_2, "8/3N1R2/7k/6pp/7p/7N/3K4/8 w - - 0 1", "d7f8 g5g4 f7h7"),
+     // Mat en 3
+     Exercise(ExerciseTheme.MATE_IN_3, "8/6p1/2K5/2Q2p2/p4pp1/1k1r4/8/7R w - - 0 1", "h1b1 b3a2 c5c2 a2a3 c2b2"),
+     Exercise(ExerciseTheme.MATE_IN_3, "8/2k5/1R6/5p2/3p3p/8/8/3Q1K2 w - - 0 1", "d1d4 c7c8 d4d6 h4h3 b6b8"),
+@@ -332,6 +364,20 @@ val EXERCISES: List<Exercise> = listOf(
+     Exercise(ExerciseTheme.MATE_IN_3, "5k1r/3q2b1/1p4b1/B2Qp2p/6p1/1B2P2N/PPP2N1P/R3K2R w KQ - 1 25", "d5d7 b6a5 d7d8 g6e8 d8d6"),
+     Exercise(ExerciseTheme.MATE_IN_3, "r1b4r/1pqN2p1/n1p1p1kp/2b3P1/8/5N2/QP1P4/R1B1KR2 w Q - 1 20", "a2e6 g6h5 f1h1 c7h2 h1h2"),
+     Exercise(ExerciseTheme.MATE_IN_3, "rnb5/1p1pn1k1/2p5/1P4pP/8/6RN/1PPP3P/qNB1QK2 w - - 1 19", "e1e7 g7g8 g3g5 g8h8 e7g7"),
++    Exercise(ExerciseTheme.MATE_IN_3, "7k/4B3/6p1/2q5/8/4Q3/K7/8 w - - 0 1", "e3h6 h8g8 h6g6 g8h8 e7f6"),
++    Exercise(ExerciseTheme.MATE_IN_3, "8/k7/8/pp2Q3/8/4K3/3n4/B7 w - - 0 1", "e5c7 a7a8 c7c8 a8a7 a1d4"),
++    Exercise(ExerciseTheme.MATE_IN_3, "8/8/q7/6k1/1PP5/Pb6/1K6/8 b - - 0 1", "a6c4 b2b1 c4c2 b1a1 c2c1"),
++    Exercise(ExerciseTheme.MATE_IN_3, "8/3n3B/8/k6p/8/6PP/r6P/4n2K b - - 0 1", "e1f3 h7c2 a2c2 h3h4 c2h2"),
++    Exercise(ExerciseTheme.MATE_IN_3, "1k4B1/p1p5/8/8/5K2/Q6P/8/8 w - - 0 1", "a3b4 b8c8 g8e6 c8d8 b4f8"),
++    Exercise(ExerciseTheme.MATE_IN_3, "8/2k2p2/Q6q/6q1/8/4PP2/5P2/5K2 b - - 0 1", "h6a6 f1e1 a6d3 f3f4 g5g1"),
++    Exercise(ExerciseTheme.MATE_IN_3, "7k/8/P6p/6P1/4K3/8/8/1Q6 w - - 0 1", "b1b7 h8g8 a6a7 g8h8 a7a8q"),
++    Exercise(ExerciseTheme.MATE_IN_3, "7k/6p1/6pp/7P/7B/8/2P3R1/7K w - - 0 1", "h5g6 h8g8 g2d2 g8h8 d2d8"),
++    Exercise(ExerciseTheme.MATE_IN_3, "kb2BR2/8/1p6/3P4/2K5/8/8/8 w - - 0 1", "e8c6 a8a7 c4b5 b8c7 f8a8"),
++    Exercise(ExerciseTheme.MATE_IN_3, "8/1k1b4/8/8/5qPP/4p1P1/6K1/5Q2 b - - 0 1", "d7c6 g2g1 f4g3 f1g2 g3g2"),
++    Exercise(ExerciseTheme.MATE_IN_3, "2k5/8/8/1p6/1P1P4/1P1P4/2K2n2/4q3 b - - 0 1", "e1e2 c2c1 f2d3 c1b1 e2b2"),
++    Exercise(ExerciseTheme.MATE_IN_3, "2k5/3p4/1Rpp4/4P3/8/8/P7/4K2B w - - 0 1", "e5d6 c6c5 b6a6 c8d8 a6a8"),
++    Exercise(ExerciseTheme.MATE_IN_3, "8/2k4q/6R1/8/r7/6PP/8/7K b - - 0 1", "a4a2 h1g1 h7g6 g1h1 g6b1"),
++    Exercise(ExerciseTheme.MATE_IN_3, "q7/8/1k6/3q4/8/1P1N4/2P5/1K6 b - - 0 1", "d5h1 d3e1 h1e1 b1b2 e1a1"),
+     // Fourchette
+     Exercise(ExerciseTheme.FORK, "r1b1k2N/pp3n2/1qp2p1p/3p1p2/3P3P/P1P2NP1/1PQ1P1B1/2Kn3R b q - 0 21", "d1e3 c2d3 e3c4 h8f7 b6b2"),
+     Exercise(ExerciseTheme.FORK, "3r1k2/pp2b2p/7p/nBpPNb2/7P/2P5/PP3Pr1/2KR1N1R w - - 0 18", "f1e3"),
+@@ -639,6 +685,16 @@ val EXERCISES: List<Exercise> = listOf(
+     Exercise(ExerciseTheme.KQ_VS_K, "8/8/8/4K2k/8/8/1Q6/8 w - - 0 1", "e5f5 h5h6 b2h8"),
+     Exercise(ExerciseTheme.KQ_VS_K, "8/7K/8/4k1q1/8/8/8/8 b - - 0 1", "e5f6 h7h8 g5g7"),
+     Exercise(ExerciseTheme.KQ_VS_K, "8/8/8/8/8/8/8/k2KQ3 w - - 0 1", "d1c2 a1a2 e1a5"),
++    Exercise(ExerciseTheme.KQ_VS_K, "1k6/8/1K6/8/8/5q2/8/8 b - - 0 1", "f3d5 b6a6 b8c7 a6a7 d5a2"),
++    Exercise(ExerciseTheme.KQ_VS_K, "8/8/2Q3K1/8/7k/8/8/8 w - - 0 1", "c6c3 h4g4 c3e3 g4h4 g6f5 h4h5 e3g5"),
++    Exercise(ExerciseTheme.KQ_VS_K, "6k1/8/8/7K/3Q4/8/8/8 w - - 0 1", "h5g6 g8f8 d4d8"),
++    Exercise(ExerciseTheme.KQ_VS_K, "8/8/8/3k4/8/3q4/7K/8 b - - 0 1", "d3g6 h2h1 d5e4 h1h2 e4f3 h2h1 g6g2"),
++    Exercise(ExerciseTheme.KQ_VS_K, "3k4/5Q2/1K6/8/8/8/8/8 w - - 0 1", "b6c6 d8c8 f7g8"),
++    Exercise(ExerciseTheme.KQ_VS_K, "8/8/8/8/8/5q2/8/K2k4 b - - 0 1", "d1c2 a1a2 f3a8"),
++    Exercise(ExerciseTheme.KQ_VS_K, "8/5K2/7k/8/8/6q1/8/8 b - - 0 1", "g3e5 f7f8 h6g6 f8g8 e5g7"),
++    Exercise(ExerciseTheme.KQ_VS_K, "8/8/2q5/8/8/5k2/3K4/8 b - - 0 1", "c6c4 d2d1 f3e3 d1e1 c4c1"),
++    Exercise(ExerciseTheme.KQ_VS_K, "8/8/8/5K2/8/7k/Q7/8 w - - 0 1", "f5f4 h3h4 a2h2"),
++    Exercise(ExerciseTheme.KQ_VS_K, "8/8/7k/8/8/6K1/8/5Q2 w - - 0 1", "f1f7 h6g5 f7e6 g5h5 g3f4 h5h4 e6h6"),
+     // Roi et tour contre roi
+     Exercise(ExerciseTheme.KR_VS_K, "2K5/1r6/2k5/8/8/8/8/8 b - - 0 1", "b7b5 c8d8 b5e5 d8c8 e5e8"),
+     Exercise(ExerciseTheme.KR_VS_K, "8/8/5R2/8/3K4/8/8/2k5 w - - 0 1", "d4c3 c1b1 f6a6 b1c1 a6a1"),
+@@ -675,6 +731,16 @@ val EXERCISES: List<Exercise> = listOf(
+     Exercise(ExerciseTheme.KR_VS_K, "8/5R2/8/8/8/8/k7/2K5 w - - 0 1", "f7f3 a2a1 f3a3"),
+     Exercise(ExerciseTheme.KR_VS_K, "8/8/8/8/3R4/7k/8/5K2 w - - 0 1", "f1f2 h3h2 d4h4"),
+     Exercise(ExerciseTheme.KR_VS_K, "8/8/8/8/8/2K2R2/8/4k3 w - - 0 1", "c3d3 e1d1 f3f1"),
++    Exercise(ExerciseTheme.KR_VS_K, "1R6/8/8/8/4K3/7k/8/8 w - - 0 1", "e4f3 h3h4 b8b5 h4h3 b5h5"),
++    Exercise(ExerciseTheme.KR_VS_K, "1k6/8/5R2/3K4/8/8/8/8 w - - 0 1", "d5c6 b8a8 c6b6 a8b8 f6f8"),
++    Exercise(ExerciseTheme.KR_VS_K, "6R1/8/8/8/2K5/8/8/3k4 w - - 0 1", "c4d3 d1e1 g8f8 e1d1 f8f1"),
++    Exercise(ExerciseTheme.KR_VS_K, "5K2/8/8/6k1/8/8/8/r7 b - - 0 1", "g5f6 f8g8 a1h1 g8f8 h1h8"),
++    Exercise(ExerciseTheme.KR_VS_K, "8/k1K2R2/8/8/8/8/8/8 w - - 0 1", "f7f6 a7a8 f6a6"),
++    Exercise(ExerciseTheme.KR_VS_K, "7r/8/8/8/3k4/8/K7/8 b - - 0 1", "d4c3 a2b1 h8a8 b1c1 a8a1"),
++    Exercise(ExerciseTheme.KR_VS_K, "8/5r2/8/8/8/K7/2k5/8 b - - 0 1", "f7f4 a3a2 f4a4"),
++    Exercise(ExerciseTheme.KR_VS_K, "1K6/8/8/k7/8/8/6r1/8 b - - 0 1", "a5b6 b8c8 g2d2 c8b8 d2d8"),
++    Exercise(ExerciseTheme.KR_VS_K, "8/4R3/8/8/8/8/7k/4K3 w - - 0 1", "e1f2 h2h3 e7e4 h3h2 e4h4"),
++    Exercise(ExerciseTheme.KR_VS_K, "8/2r5/8/8/8/4k3/8/5K2 b - - 0 1", "c7g7 f1e1 g7g1"),
+     // Opposition des rois
+     Exercise(ExerciseTheme.OPPOSITION, "8/8/4p3/8/6k1/8/5K2/8 b - - 0 1", "g4f4 f2e2 f4e4"),
+     Exercise(ExerciseTheme.OPPOSITION, "6k1/8/7K/8/2P5/8/8/8 w - - 0 1", "h6g6 g8f8 g6f6 f8e8 f6e6"),
+@@ -716,6 +782,18 @@ val EXERCISES: List<Exercise> = listOf(
+     Exercise(ExerciseTheme.OPPOSITION, "8/8/8/8/3p4/8/2K5/4k3 b - - 0 1", "e1e2 c2b3 e2e3"),
+     Exercise(ExerciseTheme.OPPOSITION, "2k5/8/8/1K6/3P4/8/8/8 w - - 0 1", "b5c6 c8d8 d4d5"),
+     Exercise(ExerciseTheme.OPPOSITION, "8/8/4k3/8/3K4/6P1/8/8 w - - 0 1", "d4e4 e6f6 e4f4"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/8/6p1/8/3k4/8/4K3 b - - 0 1", "d3e3 e1f1 e3f3"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/8/3K4/6k1/8/5P2/8 w - - 0 1", "d5e4"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/8/2k5/8/8/1K4P1/8 w - - 0 1", "b2c3 c5d5 c3d3"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/5p2/3k4/8/8/2K5/8 w - - 0 1", "c2d3"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/8/6p1/8/2k5/8/3K4 b - - 0 1", "c3d3 d1e1 d3e3"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/5p2/8/4k3/8/5K2/8/8 b - - 0 1", "e5f5"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/5k2/8/6K1/1P6/8/8/8 w - - 0 1", "g5f5 f7e7 f5e5"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/2k1p3/8/8/2K5/8/8/8 b - - 0 1", "c7c6 c4d4 c6d6"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/1K6/4k3/8/8/3P4/8 w - - 0 1", "b6c5"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/2p4k/8/8/6K1/8/8 b - - 0 1", "h6g5 g3f3 g5f5"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/8/2p3K1/8/8/5k2/8 w - - 0 1", "g5f4"),
++    Exercise(ExerciseTheme.OPPOSITION, "8/8/8/6Pk/4K3/8/8/8 w - - 0 1", "e4f5"),
+     // Promotion d'un pion
+     Exercise(ExerciseTheme.PROMOTION, "4K3/8/4B3/8/8/8/5p2/2k5 b - - 0 1", "f2f1q"),
+     Exercise(ExerciseTheme.PROMOTION, "8/6K1/8/P7/k7/8/8/8 w - - 0 1", "a5a6 a4a5 a6a7"),
+@@ -765,6 +843,18 @@ val EXERCISES: List<Exercise> = listOf(
+     Exercise(ExerciseTheme.PROMOTION, "8/8/8/7k/6R1/4K3/5p2/8 b - - 0 1", "f2f1q"),
+     Exercise(ExerciseTheme.PROMOTION, "8/1P6/5b2/6k1/8/8/K7/8 w - - 0 1", "b7b8q"),
+     Exercise(ExerciseTheme.PROMOTION, "8/8/7P/1K2k3/8/8/8/8 w - - 0 1", "h6h7"),
++    Exercise(ExerciseTheme.PROMOTION, "6k1/8/8/8/2K5/4p3/8/8 b - - 0 1", "e3e2"),
++    Exercise(ExerciseTheme.PROMOTION, "8/8/P7/1k6/8/1K6/8/8 w - - 0 1", "a6a7"),
++    Exercise(ExerciseTheme.PROMOTION, "8/8/4k3/8/7K/6p1/8/8 b - - 0 1", "g3g2"),
++    Exercise(ExerciseTheme.PROMOTION, "8/k7/8/8/3K4/5p2/8/8 b - - 0 1", "f3f2"),
++    Exercise(ExerciseTheme.PROMOTION, "3k4/8/P7/8/7K/8/8/8 w - - 0 1", "a6a7"),
++    Exercise(ExerciseTheme.PROMOTION, "8/7k/8/8/5K2/6p1/8/8 b - - 0 1", "g3g2"),
++    Exercise(ExerciseTheme.PROMOTION, "8/8/8/7k/8/p2K4/8/8 b - - 0 1", "a3a2"),
++    Exercise(ExerciseTheme.PROMOTION, "8/8/3P4/3k4/8/8/6K1/8 w - - 0 1", "d6d7"),
++    Exercise(ExerciseTheme.PROMOTION, "8/8/6P1/4k3/1K6/8/8/8 w - - 0 1", "g6g7"),
++    Exercise(ExerciseTheme.PROMOTION, "3k4/8/6P1/8/8/8/6K1/8 w - - 0 1", "g6g7"),
++    Exercise(ExerciseTheme.PROMOTION, "8/8/7k/8/8/4p2K/8/8 b - - 0 1", "e3e2"),
++    Exercise(ExerciseTheme.PROMOTION, "8/8/3k2P1/8/8/8/7K/8 w - - 0 1", "g6g7"),
+     // Roi actif dans les finales
+     Exercise(ExerciseTheme.ACTIVE_KING, "3k4/2p5/P7/8/p4K2/8/2P5/8 b - - 0 1", "d8c8 a6a7 c8b7"),
+     Exercise(ExerciseTheme.ACTIVE_KING, "r5k1/8/8/8/1P6/8/2K5/1R6 b - - 0 1", "g8f7 c2b3 f7e6"),
+@@ -809,4 +899,16 @@ val EXERCISES: List<Exercise> = listOf(
+     Exercise(ExerciseTheme.ACTIVE_KING, "8/8/8/4p3/R7/6k1/8/4K3 w - - 0 1", "e1e2"),
+     Exercise(ExerciseTheme.ACTIVE_KING, "8/8/6P1/3k4/7p/8/8/1K6 b - - 0 1", "d5e6"),
+     Exercise(ExerciseTheme.ACTIVE_KING, "8/2p5/8/1P6/8/5K2/8/5k2 b - - 0 1", "f1e1"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/3k4/3p4/8/1K6/8/8/8 b - - 0 1", "d7e6 b4c3 e6e5"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/8/8/8/4p3/6K1/8/1k6 b - - 0 1", "b1c2"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/8/8/8/8/4P3/2k5/4K3 b - - 0 1", "c2d3"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/8/8/1k6/3K4/6p1/8/8 w - - 0 1", "d4e3"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/5K2/8/4k3/8/6P1/8/8 w - - 0 1", "f7g6"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "k7/8/8/8/8/4K3/2p5/8 w - - 0 1", "e3d2"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/8/2p5/8/K7/8/5k2/8 b - - 0 1", "f2e3"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/8/8/1pk5/8/8/K7/8 b - - 0 1", "c5c4 a2b2 c4b4"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/8/8/8/1k6/4p3/2K5/8 b - - 0 1", "b4c4"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/8/1k1p4/8/8/8/1K6/8 w - - 0 1", "b2c2"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "1K6/8/k7/8/8/8/4P3/8 w - - 0 1", "b8c7 a6b5 c7d6"),
++    Exercise(ExerciseTheme.ACTIVE_KING, "8/5K2/8/8/1k1P4/8/8/8 b - - 0 1", "b4c4"),
+ )
+diff --git a/app/src/main/java/com/simplechess/GameEnd.kt b/app/src/main/java/com/simplechess/GameEnd.kt
+new file mode 100644
+index 0000000..bf4c971
+--- /dev/null
++++ b/app/src/main/java/com/simplechess/GameEnd.kt
+@@ -0,0 +1,35 @@
++/*
++ * SimpleChess - jeu d'échecs pour Android
++ * Copyright (C) 2026 Christophe de Labrouhe
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++package com.simplechess
++
++/** Fin de partie qui ne vient pas de la position : abandon d'un joueur ou chute du drapeau. */
++enum class EndReason {
++    /** Le camp [ManualEnd.loser] abandonne. */
++    RESIGN,
++
++    /** Le camp [ManualEnd.loser] n'a plus de temps. */
++    TIMEOUT,
++
++    /** Plus de temps pour [ManualEnd.loser], mais son adversaire ne peut pas mater : nulle. */
++    TIMEOUT_DRAW,
++}
++
++class ManualEnd(val reason: EndReason, val loser: Side)
+diff --git a/app/src/main/java/com/simplechess/GameSave.kt b/app/src/main/java/com/simplechess/GameSave.kt
+new file mode 100644
+index 0000000..36c2f84
+--- /dev/null
++++ b/app/src/main/java/com/simplechess/GameSave.kt
+@@ -0,0 +1,104 @@
++/*
++ * SimpleChess - jeu d'échecs pour Android
++ * Copyright (C) 2026 Christophe de Labrouhe
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++package com.simplechess
++
++import android.content.Context
++
++/**
++ * Partie à deux joueurs ou contre l'IA mise de côté pour être reprise au prochain lancement.
++ * [fen] est la position courante, [startFen] la position de départ si elle n'est pas la position
++ * initiale (partie contre l'IA lancée depuis une ouverture), [whiteMs] / [blackMs] le temps restant.
++ */
++data class SavedGame(
++    val mode: GameMode,
++    val humanSide: Side,
++    val level: AiLevel,
++    val timeControl: TimeControl,
++    val fen: String,
++    val startFen: String?,
++    val whiteMs: Long,
++    val blackMs: Long,
++    val adviceLeft: Int,
++) {
++    /** Texte stocké dans les préférences : une ligne « clé=valeur » par champ. */
++    fun encode(): String = buildString {
++        append("mode=").append(mode.name).append('\n')
++        append("human=").append(humanSide.name).append('\n')
++        append("level=").append(level.name).append('\n')
++        append("clock=").append(timeControl.name).append('\n')
++        append("fen=").append(fen).append('\n')
++        if (startFen != null) append("start=").append(startFen).append('\n')
++        append("white=").append(whiteMs).append('\n')
++        append("black=").append(blackMs).append('\n')
++        append("advice=").append(adviceLeft).append('\n')
++    }
++
++    companion object {
++        /** Relit un texte produit par [encode] ; `null` si le contenu est absent ou invalide. */
++        fun decode(text: String?): SavedGame? {
++            if (text.isNullOrBlank()) return null
++            return try {
++                val map = text.lines()
++                    .filter { it.contains('=') }
++                    .associate { it.substringBefore('=') to it.substringAfter('=') }
++                val mode = GameMode.valueOf(map.getValue("mode"))
++                if (mode != GameMode.TWO_PLAYERS && mode != GameMode.VS_AI) return null
++                val fen = map.getValue("fen")
++                positionFromFen(fen)
++                val start = map["start"]
++                if (start != null) positionFromFen(start)
++                SavedGame(
++                    mode = mode,
++                    humanSide = Side.valueOf(map.getValue("human")),
++                    level = AiLevel.valueOf(map.getValue("level")),
++                    timeControl = TimeControl.valueOf(map.getValue("clock")),
++                    fen = fen,
++                    startFen = start,
++                    whiteMs = map.getValue("white").toLong(),
++                    blackMs = map.getValue("black").toLong(),
++                    adviceLeft = map.getValue("advice").toInt(),
++                )
++            } catch (e: Exception) {
++                null
++            }
++        }
++    }
++}
++
++/** Stockage de la partie en cours dans les préférences de l'application. */
++class GameSaveStore(context: Context) {
++    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
++
++    fun load(): SavedGame? = SavedGame.decode(prefs.getString(KEY, null))
++
++    fun save(game: SavedGame) {
++        prefs.edit().putString(KEY, game.encode()).apply()
++    }
++
++    fun clear() {
++        prefs.edit().remove(KEY).apply()
++    }
++
++    private companion object {
++        const val PREFS_NAME = "game_save"
++        const val KEY = "game"
++    }
++}
+diff --git a/app/src/main/java/com/simplechess/MainActivity.kt b/app/src/main/java/com/simplechess/MainActivity.kt
+index e8a2be3..b5e9d63 100644
+--- a/app/src/main/java/com/simplechess/MainActivity.kt
++++ b/app/src/main/java/com/simplechess/MainActivity.kt
+@@ -21,6 +21,7 @@
+ package com.simplechess
+ 
+ import android.os.Bundle
++import android.os.SystemClock
+ import android.view.WindowManager
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
+@@ -49,9 +50,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableLongStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberUpdatedState
+@@ -82,6 +85,8 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.compose.ui.window.Dialog
+ import androidx.compose.ui.window.DialogProperties
++import androidx.lifecycle.Lifecycle
++import androidx.lifecycle.LifecycleEventObserver
+ import kotlinx.coroutines.CancellationException
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.NonCancellable
+@@ -118,6 +123,12 @@ private const val EXERCISE_REPLY_DELAY_MS = 600L
+ /** Durée d'affichage de la flèche et de la coche vertes quand un exercice est résolu. */
+ private const val EXERCISE_SOLVED_MS = 1000L
+ 
++/** Nombre de conseils (coup suggéré par Stockfish) disponibles par partie contre l'IA. */
++private const val ADVICE_PER_GAME = 3
++
++/** Pas de rafraîchissement de la pendule. */
++private const val CLOCK_TICK_MS = 100L
++
+ class MainActivity : ComponentActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+@@ -137,6 +148,7 @@ data class GameSettings(
+     val mode: GameMode = GameMode.TWO_PLAYERS,
+     val humanSide: Side = Side.WHITE,
+     val level: AiLevel = AiLevel.MEDIUM,
++    val timeControl: TimeControl = TimeControl.NONE,
+ ) {
+     val vsAi: Boolean get() = mode == GameMode.VS_AI
+     val aiSide: Side get() = humanSide.other
+@@ -182,16 +194,44 @@ fun ChessApp(onQuit: () -> Unit) {
+     // Dernier coup de l'IA : sert au trait rouge (1 s) et au glissement de la pièce.
+     var aiMoveHint by remember { mutableStateOf<Move?>(null) }
+     val slide = remember { Animatable(1f) }
++    // Pendule : temps restant de chaque camp (parties à 2 joueurs ou contre l'IA avec une cadence).
++    var whiteMs by remember { mutableLongStateOf(0L) }
++    var blackMs by remember { mutableLongStateOf(0L) }
++    // Fin de partie par abandon ou au temps ; l'abandon attend d'abord une confirmation.
++    var manualEnd by remember { mutableStateOf<ManualEnd?>(null) }
++    var resignOpen by remember { mutableStateOf(false) }
++    // Application masquée : la pendule s'arrête.
++    var appPaused by remember { mutableStateOf(false) }
++    // Partie en cours sauvegardée, proposée dans la fenêtre « Nouvelle partie ».
++    val gameSaveStore = remember { GameSaveStore(context) }
++    var savedGame by remember { mutableStateOf(gameSaveStore.load()) }
++    // Position de départ d'une partie contre l'IA lancée depuis une ouverture (null = initiale).
++    var customStart by remember { mutableStateOf<Position?>(null) }
++    // Conseils : coups suggérés restants, conseil affiché, calcul en cours.
++    var adviceLeft by remember { mutableIntStateOf(ADVICE_PER_GAME) }
++    var adviceMove by remember { mutableStateOf<Move?>(null) }
++    var adviceLoading by remember { mutableStateOf(false) }
++    var adviceRequest by remember { mutableIntStateOf(0) }
++    // Test d'ouverture : le joueur rejoue les coups de son camp, l'application joue l'autre camp.
++    var openingTest by remember { mutableStateOf(false) }
++    var testSide by remember { mutableStateOf(Side.WHITE) }
++    var testState by remember { mutableStateOf(OpeningTestState.PLAYING) }
++    var testErrors by remember { mutableIntStateOf(0) }
++    var testRun by remember { mutableIntStateOf(0) }
++    var testSidePicker by remember { mutableStateOf(false) }
++    var continueAiOpen by remember { mutableStateOf(false) }
+ 
+     val exerciseMode = settings.mode == GameMode.EXERCISES
+     val exercise = exerciseList.getOrNull(exerciseIndex)
+ 
+     val status = remember(position) { position.status() }
+     // Mode Exercices : un mat est la solution, pas la fin d'une partie (pas de boîte de fin).
+-    val gameOver = !exerciseMode && (
+-        status == Status.CHECKMATE ||
+-            status == Status.STALEMATE ||
+-            status == Status.INSUFFICIENT_MATERIAL
++    val gameOver = manualEnd != null || (
++        !exerciseMode && (
++            status == Status.CHECKMATE ||
++                status == Status.STALEMATE ||
++                status == Status.INSUFFICIENT_MATERIAL
++            )
+         )
+     val legal = remember(position, selected) {
+         if (selected >= 0) position.legalMovesFrom(selected) else emptyList()
+@@ -202,10 +242,14 @@ fun ChessApp(onQuit: () -> Unit) {
+     val aiGame = settings.vsAi
+     val openingsMode = settings.mode == GameMode.OPENINGS
+     val aiTurn = aiGame && !gameOver && position.turn == settings.aiSide
++    val openingTestMode = openingsMode && openingTest
++    val clockEnabled = settings.timeControl.enabled && (settings.mode == GameMode.TWO_PLAYERS || aiGame)
+ 
+     // Recommence la partie, ou l'exercice en cours dans le mode Exercices.
+     fun restart() {
+-        position = exerciseList.getOrNull(exerciseIndex)?.let { positionFromFen(it.fen) } ?: Position.initial()
++        position = exerciseList.getOrNull(exerciseIndex)?.let { positionFromFen(it.fen) }
++            ?: customStart
++            ?: Position.initial()
+         selected = -1
+         pendingPromotion = null
+         aiMoveHint = null
+@@ -216,6 +260,97 @@ fun ChessApp(onQuit: () -> Unit) {
+         showSolvedMark = false
+         exerciseDialog = false
+         wrongSquare = -1
++        whiteMs = settings.timeControl.baseMs
++        blackMs = settings.timeControl.baseMs
++        manualEnd = null
++        resignOpen = false
++        adviceLeft = ADVICE_PER_GAME
++        adviceMove = null
++        testState = OpeningTestState.PLAYING
++        testErrors = 0
++        testRun += 1
++    }
++
++    // Partie à 2 joueurs ou contre l'IA : on garde la partie en cours pour la reprendre au prochain
++    // lancement, et on l'efface dès qu'elle est terminée.
++    fun persistGame() {
++        val mode = settings.mode
++        if (firstLaunch || (mode != GameMode.TWO_PLAYERS && mode != GameMode.VS_AI)) return
++        val ended = manualEnd != null || position.status().let {
++            it == Status.CHECKMATE || it == Status.STALEMATE || it == Status.INSUFFICIENT_MATERIAL
++        }
++        if (ended) {
++            gameSaveStore.clear()
++            savedGame = null
++            return
++        }
++        val game = SavedGame(
++            mode = mode,
++            humanSide = settings.humanSide,
++            level = settings.level,
++            timeControl = settings.timeControl,
++            fen = position.toFen(),
++            startFen = customStart?.toFen(),
++            whiteMs = whiteMs,
++            blackMs = blackMs,
++            adviceLeft = adviceLeft,
++        )
++        gameSaveStore.save(game)
++        savedGame = game
++    }
++
++    fun resumeSavedGame() {
++        val game = savedGame ?: return
++        val restored = runCatching { positionFromFen(game.fen) }.getOrNull() ?: return
++        settings = GameSettings(game.mode, game.humanSide, game.level, game.timeControl)
++        currentOpening = null
++        openingTest = false
++        exerciseList = emptyList()
++        customStart = game.startFen?.let { runCatching { positionFromFen(it) }.getOrNull() }
++        position = restored
++        selected = -1
++        pendingPromotion = null
++        aiMoveHint = null
++        manualEnd = null
++        whiteMs = game.whiteMs
++        blackMs = game.blackMs
++        adviceLeft = game.adviceLeft
++        adviceMove = null
++        firstLaunch = false
++        newGameOpen = false
++    }
++
++    // Temps ajouté à la pendule de [mover] après son coup (incrément de la cadence).
++    fun addIncrement(mover: Side) {
++        val control = settings.timeControl
++        val timed = settings.mode == GameMode.TWO_PLAYERS || settings.mode == GameMode.VS_AI
++        if (!timed || control.incrementMs <= 0L) return
++        if (mover == Side.WHITE) whiteMs += control.incrementMs else blackMs += control.incrementMs
++    }
++
++    // Ouverture étudiée ou testée jusqu'au bout : la suivante sera suggérée au prochain lancement.
++    fun finishOpening(opening: Opening) {
++        val inFamily = openingsOf(opening.family)
++        val idx = inFamily.indexOf(opening)
++        if (idx >= 0) openingProgress.markFinished(opening.family, idx, inFamily.size)
++    }
++
++    // Mode Ouvertures, test : « Indice » désigne la pièce à jouer, sans dire où elle va.
++    fun openingHint() {
++        val opening = currentOpening ?: return
++        if (testState != OpeningTestState.PLAYING) return
++        val mover = if (openingStep % 2 == 0) Side.WHITE else Side.BLACK
++        if (mover != testSide) return
++        val move = opening.moves.getOrNull(openingStep)?.let { position.findMove(it) } ?: return
++        selected = move.from
++    }
++
++    // Conseil : Stockfish (force maximale) suggère un coup au joueur contre l'IA.
++    fun requestAdvice() {
++        if (settings.mode != GameMode.VS_AI || position.turn != settings.humanSide) return
++        if (adviceLeft <= 0 || adviceLoading || adviceMove != null) return
++        adviceLoading = true
++        adviceRequest += 1
+     }
+ 
+     fun loadExercises(list: List<Exercise>, index: Int) {
+@@ -250,6 +385,27 @@ fun ChessApp(onQuit: () -> Unit) {
+         val current = position
+         val after = current.applyMove(move)
+         selected = -1
++        // Mode Ouvertures, test : seul le coup de l'ouverture est accepté.
++        if (settings.mode == GameMode.OPENINGS && openingTest) {
++            val opening = currentOpening ?: return
++            val bookMove = opening.moves.getOrNull(openingStep)?.let { current.findMove(it) }
++            if (move != bookMove) {
++                testErrors += 1
++                wrongSquare = move.to
++                testState = OpeningTestState.WRONG
++                return
++            }
++            position = after
++            aiMoveHint = null
++            openingStep += 1
++            if (openingStep >= opening.moves.size) {
++                testState = OpeningTestState.DONE
++                finishOpening(opening)
++            } else {
++                testState = OpeningTestState.REPLYING
++            }
++            return
++        }
+         // Lecture directe de l'état (et non des valeurs calculées à la composition) : cette
+         // fonction peut être appelée depuis une closure périmée du plateau.
+         val inExercise = settings.mode == GameMode.EXERCISES
+@@ -273,6 +429,7 @@ fun ChessApp(onQuit: () -> Unit) {
+             }
+             return
+         }
++        addIncrement(current.turn)
+         position = after
+         aiMoveHint = null
+     }
+@@ -287,17 +444,16 @@ fun ChessApp(onQuit: () -> Unit) {
+         aiMoveHint = move
+         openingStep += 1
+         // Ouverture terminée : au prochain lancement, le sélecteur proposera la suivante.
+-        if (openingStep >= opening.moves.size) {
+-            val inFamily = openingsOf(opening.family)
+-            val idx = inFamily.indexOf(opening)
+-            if (idx >= 0) openingProgress.markFinished(opening.family, idx, inFamily.size)
+-        }
++        if (openingStep >= opening.moves.size) finishOpening(opening)
+     }
+ 
+     fun onSquareTapped(sq: Int) {
+         val mode = settings.mode
+-        // Mode Ouvertures : le joueur n'a pas la main sur les pièces.
+-        if (mode == GameMode.OPENINGS) return
++        // Mode Ouvertures : le joueur n'a la main que pendant un test, sur les coups de son camp.
++        if (mode == GameMode.OPENINGS) {
++            val mover = if (openingStep % 2 == 0) Side.WHITE else Side.BLACK
++            if (!openingTest || testState != OpeningTestState.PLAYING || mover != testSide) return
++        }
+         val current = position
+         val liveAiTurn = mode == GameMode.VS_AI && current.turn == settings.aiSide &&
+             current.status().let { it != Status.CHECKMATE && it != Status.STALEMATE && it != Status.INSUFFICIENT_MATERIAL }
+@@ -337,8 +493,9 @@ fun ChessApp(onQuit: () -> Unit) {
+             val move = withContext(NonCancellable + Dispatchers.Default) {
+                 StockfishPlayer.bestMove(snapshot, level)
+             }
+-            if (position !== snapshot) return@LaunchedEffect
++            if (position !== snapshot || manualEnd != null) return@LaunchedEffect
+             if (move == null) error("AI move not found")
++            addIncrement(snapshot.turn)
+             position = snapshot.applyMove(move)
+             selected = -1
+             aiMoveHint = move
+@@ -350,6 +507,107 @@ fun ChessApp(onQuit: () -> Unit) {
+         }
+     }
+ 
++    // Pendule : le camp qui a le trait perd du temps ; le drapeau tombe à zéro. Elle s'arrête quand
++    // un menu est ouvert ou que l'application passe à l'arrière-plan.
++    val clockPaused = appPaused || menuOpen || newGameOpen || optionsPage != null || resignOpen ||
++        pendingOpenings != null || pendingExercises != null
++    val clockRunning = clockEnabled && !gameOver && !clockPaused
++    LaunchedEffect(clockRunning) {
++        if (!clockRunning) return@LaunchedEffect
++        var last = SystemClock.elapsedRealtime()
++        while (true) {
++            delay(CLOCK_TICK_MS)
++            val now = SystemClock.elapsedRealtime()
++            val elapsed = now - last
++            last = now
++            val side = position.turn
++            val left = (if (side == Side.WHITE) whiteMs else blackMs) - elapsed
++            if (left <= 0L) {
++                if (side == Side.WHITE) whiteMs = 0L else blackMs = 0L
++                val reason = if (hasMatingMaterial(position, side.other)) EndReason.TIMEOUT else EndReason.TIMEOUT_DRAW
++                manualEnd = ManualEnd(reason, side)
++                return@LaunchedEffect
++            }
++            if (side == Side.WHITE) whiteMs = left else blackMs = left
++        }
++    }
++
++    // Sauvegarde de la partie à chaque changement, et quand l'application passe à l'arrière-plan.
++    LaunchedEffect(position, settings, manualEnd, firstLaunch) {
++        persistGame()
++    }
++    val lifecycle = (context as? ComponentActivity)?.lifecycle
++    DisposableEffect(lifecycle) {
++        val observer = LifecycleEventObserver { _, event ->
++            when (event) {
++                Lifecycle.Event.ON_STOP -> {
++                    appPaused = true
++                    persistGame()
++                }
++                Lifecycle.Event.ON_START -> appPaused = false
++                else -> {}
++            }
++        }
++        lifecycle?.addObserver(observer)
++        onDispose { lifecycle?.removeObserver(observer) }
++    }
++
++    // Conseil : le coup suggéré disparaît dès que la position change.
++    LaunchedEffect(position) {
++        adviceMove = null
++    }
++    LaunchedEffect(adviceRequest) {
++        if (adviceRequest == 0) return@LaunchedEffect
++        val snapshot = position
++        try {
++            val move = withContext(NonCancellable + Dispatchers.Default) {
++                StockfishPlayer.bestMove(snapshot, AiLevel.MASTER)
++            }
++            if (position === snapshot && move != null) {
++                adviceMove = move
++                adviceLeft -= 1
++            }
++        } catch (e: CancellationException) {
++            throw e
++        } catch (e: Throwable) {
++            // Pas de conseil possible : le joueur garde son conseil et poursuit la partie.
++        }
++        adviceLoading = false
++    }
++
++    // Test d'ouverture : l'application joue les coups de l'autre camp, après une courte pause.
++    LaunchedEffect(openingTest, openingStep, testState, testRun) {
++        if (!openingTest || settings.mode != GameMode.OPENINGS) return@LaunchedEffect
++        if (testState != OpeningTestState.PLAYING && testState != OpeningTestState.REPLYING) return@LaunchedEffect
++        val opening = currentOpening ?: return@LaunchedEffect
++        if (openingStep >= opening.moves.size) return@LaunchedEffect
++        val mover = if (openingStep % 2 == 0) Side.WHITE else Side.BLACK
++        if (mover == testSide) {
++            if (testState == OpeningTestState.REPLYING) testState = OpeningTestState.PLAYING
++            return@LaunchedEffect
++        }
++        delay(EXERCISE_REPLY_DELAY_MS)
++        val move = position.findMove(opening.moves[openingStep]) ?: return@LaunchedEffect
++        position = position.applyMove(move)
++        selected = -1
++        aiMoveHint = move
++        openingStep += 1
++        if (openingStep >= opening.moves.size) {
++            testState = OpeningTestState.DONE
++            finishOpening(opening)
++        } else {
++            testState = OpeningTestState.PLAYING
++        }
++    }
++
++    // Test d'ouverture : mauvais coup. Croix rouge pendant 1 s ; la position ne change pas.
++    LaunchedEffect(testState) {
++        if (testState != OpeningTestState.WRONG) return@LaunchedEffect
++        delay(EXERCISE_SOLVED_MS)
++        wrongSquare = -1
++        testState = OpeningTestState.PLAYING
++    }
++
+     // Mode Exercices : après un bon coup, l'adversaire répond avec le coup prévu par la solution.
+     LaunchedEffect(exerciseState, exerciseStep) {
+         if (exerciseState != ExerciseState.REPLYING) return@LaunchedEffect
+@@ -411,10 +669,17 @@ fun ChessApp(onQuit: () -> Unit) {
+     // face à l'écran ; s'il joue les Noirs, le plateau est tourné pour qu'il soit en bas.
+     // Exercices : un seul joueur, le camp qui a le trait est en bas.
+     val exerciseSide = exercise?.playerSide ?: Side.WHITE
+-    val topSide = if (aiGame) settings.aiSide else if (exerciseMode) exerciseSide.other else Side.BLACK
+-    val bottomSide = if (aiGame) settings.humanSide else if (exerciseMode) exerciseSide else Side.WHITE
++    val topSide = if (aiGame) settings.aiSide
++    else if (exerciseMode) exerciseSide.other
++    else if (openingTestMode) testSide.other
++    else Side.BLACK
++    val bottomSide = if (aiGame) settings.humanSide
++    else if (exerciseMode) exerciseSide
++    else if (openingTestMode) testSide
++    else Side.WHITE
+     val boardRotated = (aiGame && settings.humanSide == Side.BLACK) ||
+-        (exerciseMode && exerciseSide == Side.BLACK)
++        (exerciseMode && exerciseSide == Side.BLACK) ||
++        (openingTestMode && testSide == Side.BLACK)
+     val singleViewer = aiGame || openingsMode || exerciseMode
+     // Exercice résolu : flèche verte de la pièce qui a joué jusqu'au roi mat (ou, sans mat, de la
+     // case de départ à la case d'arrivée) et coche verte sur sa cible.
+@@ -427,7 +692,9 @@ fun ChessApp(onQuit: () -> Unit) {
+     }
+     // Fin de l'ouverture : plus de joueur « actif », c'est le bouton Menu qui est mis en avant.
+     val openingDone = openingsMode && currentOpening != null && openingStep >= currentOpening!!.moves.size
+-    val piecesFlipped = if (aiGame || exerciseMode) boardRotated else if (openingsMode) false else position.turn == Side.BLACK
++    val piecesFlipped = if (aiGame || exerciseMode || openingTestMode) boardRotated else if (openingsMode) false else position.turn == Side.BLACK
++    // Conseil : flèche verte (sans coche) du coup suggéré.
++    val adviceMark = adviceMove?.let { SolvedMark(from = it.from, to = it.to, tick = false) }
+ 
+     Column(
+         modifier = Modifier
+@@ -450,6 +717,7 @@ fun ChessApp(onQuit: () -> Unit) {
+                 isAi = aiGame,
+                 plain = openingsMode || exerciseMode,
+                 dimmed = openingDone,
++                clockMs = if (clockEnabled) (if (topSide == Side.WHITE) whiteMs else blackMs) else null,
+             )
+             Spacer(Modifier.height(6.dp))
+             // Pas de pièces capturées dans les exercices : la position de départ est incomplète.
+@@ -475,8 +743,10 @@ fun ChessApp(onQuit: () -> Unit) {
+                     onTap = ::onSquareTapped,
+                     aiMove = aiMoveHint,
+                     slideProgress = { slide.value },
+-                    solvedMark = solvedMark,
+-                    wrongSquare = if (exerciseState == ExerciseState.WRONG) wrongSquare else -1,
++                    solvedMark = solvedMark ?: adviceMark,
++                    wrongSquare = if (exerciseState == ExerciseState.WRONG ||
++                        (openingTestMode && testState == OpeningTestState.WRONG)
++                    ) wrongSquare else -1,
+                 )
+             }
+             Spacer(Modifier.height(6.dp))
+@@ -484,32 +754,74 @@ fun ChessApp(onQuit: () -> Unit) {
+                 CapturedStrip(capturedBy = bottomSide, position = position)
+                 Spacer(Modifier.height(6.dp))
+             }
+-            PlayerBar(bottomSide, position.turn, status, plain = openingsMode || exerciseMode, dimmed = openingDone)
++            PlayerBar(
++                bottomSide, position.turn, status,
++                plain = openingsMode || exerciseMode,
++                dimmed = openingDone,
++                clockMs = if (clockEnabled) (if (bottomSide == Side.WHITE) whiteMs else blackMs) else null,
++            )
+         }
+         Spacer(Modifier.height(8.dp))
+         if (openingsMode) {
+-            OpeningPanel(opening = currentOpening, step = openingStep)
++            OpeningPanel(
++                opening = currentOpening,
++                step = openingStep,
++                test = if (openingTest) testState else null,
++                errors = testErrors,
++            )
+             Spacer(Modifier.height(8.dp))
+-            if (openingStep < (currentOpening?.moves?.size ?: 0)) {
+-                ActionButton(
+-                    label = stringResource(R.string.openings_next_move),
+-                    onClick = { advanceOpening() },
+-                )
++            val openingTotal = currentOpening?.moves?.size ?: 0
++            if (openingTest) {
++                if (testState == OpeningTestState.DONE) {
++                    ActionButton(
++                        label = stringResource(R.string.openings_play_ai),
++                        onClick = { continueAiOpen = true },
++                    )
++                    Spacer(Modifier.height(8.dp))
++                    SecondaryButton(
++                        label = stringResource(R.string.openings_study),
++                        onClick = {
++                            openingTest = false
++                            restart()
++                        },
++                    )
++                } else {
++                    ActionButton(
++                        label = stringResource(R.string.exercises_hint),
++                        onClick = { openingHint() },
++                    )
++                }
+             } else {
+-                // Ouverture terminée : le bouton laisse place à un message bien visible.
+-                Box(
+-                    modifier = Modifier
+-                        .fillMaxWidth()
+-                        .height(48.dp),
+-                    contentAlignment = Alignment.Center,
+-                ) {
+-                    Text(
+-                        stringResource(R.string.openings_done),
+-                        color = SelectGold,
+-                        fontSize = 22.sp,
+-                        fontWeight = FontWeight.Medium,
++                if (openingStep < openingTotal) {
++                    ActionButton(
++                        label = stringResource(R.string.openings_next_move),
++                        onClick = { advanceOpening() },
++                    )
++                } else {
++                    // Ouverture terminée : un message bien visible, puis la suite possible.
++                    Box(
++                        modifier = Modifier
++                            .fillMaxWidth()
++                            .height(40.dp),
++                        contentAlignment = Alignment.Center,
++                    ) {
++                        Text(
++                            stringResource(R.string.openings_done),
++                            color = SelectGold,
++                            fontSize = 22.sp,
++                            fontWeight = FontWeight.Medium,
++                        )
++                    }
++                    ActionButton(
++                        label = stringResource(R.string.openings_play_ai),
++                        onClick = { continueAiOpen = true },
+                     )
+                 }
++                Spacer(Modifier.height(8.dp))
++                SecondaryButton(
++                    label = stringResource(R.string.openings_test),
++                    onClick = { testSidePicker = true },
++                )
+             }
+             Spacer(Modifier.height(8.dp))
+         }
+@@ -535,11 +847,32 @@ fun ChessApp(onQuit: () -> Unit) {
+             }
+             Spacer(Modifier.height(8.dp))
+         }
++        if (aiGame && !gameOver && (adviceLeft > 0 || adviceLoading)) {
++            ActionButton(
++                label = if (adviceLoading) {
++                    stringResource(R.string.advice_thinking)
++                } else {
++                    stringResource(R.string.advice_button, adviceLeft)
++                },
++                onClick = { requestAdvice() },
++            )
++            Spacer(Modifier.height(8.dp))
++        }
+         MenuButton(onClick = { menuOpen = true }, highlighted = openingDone)
+     }
+ 
+     if (menuOpen) {
++        val canResign = (settings.mode == GameMode.TWO_PLAYERS || aiGame) && !gameOver
++        val resignAction: (() -> Unit)? = if (canResign) {
++            {
++                menuOpen = false
++                resignOpen = true
++            }
++        } else {
++            null
++        }
+         MenuDialog(
++            onResign = resignAction,
+             onRestart = {
+                 restart()
+                 menuOpen = false
+@@ -560,6 +893,9 @@ fun ChessApp(onQuit: () -> Unit) {
+     if (newGameOpen) {
+         NewGameDialog(
+             initial = settings,
++            canResume = savedGame != null &&
++                (firstLaunch || settings.mode == GameMode.OPENINGS || settings.mode == GameMode.EXERCISES),
++            onResume = { resumeSavedGame() },
+             onStart = { chosen ->
+                 if (chosen.mode == GameMode.OPENINGS) {
+                     // Le mode Ouvertures demande d'abord de choisir une famille, puis une ouverture.
+@@ -572,6 +908,8 @@ fun ChessApp(onQuit: () -> Unit) {
+                 } else {
+                     settings = chosen
+                     currentOpening = null
++                    openingTest = false
++                    customStart = null
+                     exerciseList = emptyList()
+                     restart()
+                     firstLaunch = false
+@@ -620,6 +958,8 @@ fun ChessApp(onQuit: () -> Unit) {
+                 onPick = { opening ->
+                     settings = chosen
+                     currentOpening = opening
++                    openingTest = false
++                    customStart = null
+                     exerciseList = emptyList()
+                     restart()
+                     firstLaunch = false
+@@ -650,6 +990,8 @@ fun ChessApp(onQuit: () -> Unit) {
+             onPick = { theme ->
+                 settings = chosen
+                 currentOpening = null
++                openingTest = false
++                customStart = null
+                 val list = exercisesOf(theme)
+                 loadExercises(list, exerciseProgress.nextIndex(theme, list.size))
+                 introTheme = theme
+@@ -691,8 +1033,66 @@ fun ChessApp(onQuit: () -> Unit) {
+         )
+     }
+ 
++    if (resignOpen) {
++        ResignDialog(
++            vsAi = aiGame,
++            humanSide = settings.humanSide,
++            onResign = { loser ->
++                manualEnd = ManualEnd(EndReason.RESIGN, loser)
++                resignOpen = false
++            },
++            onCancel = { resignOpen = false },
++        )
++    }
++
++    if (testSidePicker) {
++        TestSideDialog(
++            onPick = { side ->
++                testSidePicker = false
++                testSide = side
++                openingTest = true
++                restart()
++            },
++            onCancel = { testSidePicker = false },
++        )
++    }
++
++    if (continueAiOpen) {
++        ContinueAiDialog(
++            initialSide = if (openingTest) testSide else Side.WHITE,
++            initialLevel = settings.level,
++            onStart = { side, level ->
++                continueAiOpen = false
++                val start = position
++                settings = GameSettings(GameMode.VS_AI, side, level)
++                currentOpening = null
++                openingTest = false
++                exerciseList = emptyList()
++                customStart = start
++                restart()
++            },
++            onCancel = { continueAiOpen = false },
++        )
++    }
++
+     if (gameOver) {
+-        val (title, message) = when (status) {
++        val end = manualEnd
++        val (title, message) = if (end != null) {
++            when (end.reason) {
++                EndReason.RESIGN -> stringResource(R.string.resign_title) to when {
++                    aiGame -> stringResource(R.string.resign_end_you)
++                    end.loser == Side.WHITE -> stringResource(R.string.resign_end_white)
++                    else -> stringResource(R.string.resign_end_black)
++                }
++                EndReason.TIMEOUT -> stringResource(R.string.timeout_title) to when {
++                    aiGame && end.loser == settings.humanSide -> stringResource(R.string.ai_wins)
++                    aiGame -> stringResource(R.string.you_win)
++                    end.loser == Side.WHITE -> stringResource(R.string.black_wins)
++                    else -> stringResource(R.string.white_wins)
++                }
++                EndReason.TIMEOUT_DRAW -> stringResource(R.string.draw_title) to stringResource(R.string.timeout_draw_message)
++            }
++        } else when (status) {
+             Status.CHECKMATE -> {
+                 val loser = position.turn
+                 stringResource(R.string.checkmate_title) to when {
+@@ -718,6 +1118,8 @@ fun ChessApp(onQuit: () -> Unit) {
+ @Composable
+ fun NewGameDialog(
+     initial: GameSettings,
++    canResume: Boolean = false,
++    onResume: () -> Unit = {},
+     onStart: (GameSettings) -> Unit,
+     onCancel: () -> Unit,
+     onOptions: () -> Unit,
+@@ -727,7 +1129,9 @@ fun NewGameDialog(
+     var mode by remember { mutableStateOf(initial.mode) }
+     var humanSide by remember { mutableStateOf(initial.humanSide) }
+     var level by remember { mutableStateOf(initial.level) }
++    var timeControl by remember { mutableStateOf(initial.timeControl) }
+     val levels = AiLevel.entries
++    val controls = TimeControl.entries
+ 
+     Dialog(
+         onDismissRequest = { if (cancellable) onCancel() },
+@@ -740,11 +1144,16 @@ fun NewGameDialog(
+             modifier = Modifier
+                 .clip(RoundedCornerShape(16.dp))
+                 .background(BarBg)
++                .verticalScroll(rememberScrollState())
+                 .padding(20.dp),
+             horizontalAlignment = Alignment.CenterHorizontally,
+         ) {
+             Text(stringResource(R.string.new_game), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+             Spacer(Modifier.height(16.dp))
++            if (canResume) {
++                DialogButton(stringResource(R.string.resume_game), SelectGold, InkDark, onResume, Modifier.fillMaxWidth())
++                Spacer(Modifier.height(16.dp))
++            }
+             SectionLabel(stringResource(R.string.mode))
+             ChoiceRow(
+                 listOf(stringResource(R.string.mode_two_players), stringResource(R.string.mode_vs_ai)),
+@@ -771,6 +1180,13 @@ fun NewGameDialog(
+                     humanSide = if (it == 0) Side.WHITE else Side.BLACK
+                 }
+             }
++            if (mode == GameMode.TWO_PLAYERS || mode == GameMode.VS_AI) {
++                Spacer(Modifier.height(14.dp))
++                SectionLabel(stringResource(R.string.clock_section))
++                ChoiceRow(controls.take(3).map { stringResource(it.labelRes) }, controls.indexOf(timeControl)) { timeControl = controls[it] }
++                Spacer(Modifier.height(8.dp))
++                ChoiceRow(controls.drop(3).map { stringResource(it.labelRes) }, controls.indexOf(timeControl) - 3) { timeControl = controls[it + 3] }
++            }
+             Spacer(Modifier.height(20.dp))
+             DialogButton(
+                 stringResource(
+@@ -782,7 +1198,7 @@ fun NewGameDialog(
+                 ),
+                 SelectGold,
+                 InkDark,
+-                { onStart(GameSettings(mode, humanSide, level)) },
++                { onStart(GameSettings(mode, humanSide, level, timeControl)) },
+                 Modifier.fillMaxWidth(),
+             )
+             Spacer(Modifier.height(10.dp))
+@@ -863,6 +1279,27 @@ fun MenuButton(onClick: () -> Unit, modifier: Modifier = Modifier, highlighted:
+     }
+ }
+ 
++/** Bouton secondaire (gris) sur toute la largeur. */
++@Composable
++fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
++    Box(
++        modifier = modifier
++            .fillMaxWidth()
++            .height(48.dp)
++            .clip(RoundedCornerShape(10.dp))
++            .background(QuitBg)
++            .clickable(onClick = onClick),
++        contentAlignment = Alignment.Center,
++    ) {
++        Text(
++            label,
++            color = TextCream,
++            fontSize = 16.sp,
++            fontWeight = FontWeight.Medium,
++        )
++    }
++}
++
+ /** Bouton doré sur toute la largeur. */
+ @Composable
+ fun ActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+@@ -886,6 +1323,7 @@ fun ActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
+ 
+ @Composable
+ fun MenuDialog(
++    onResign: (() -> Unit)? = null,
+     onRestart: () -> Unit,
+     onNewGame: () -> Unit,
+     onOptions: () -> Unit,
+@@ -905,6 +1343,10 @@ fun MenuDialog(
+             DialogButton(stringResource(R.string.menu_restart), SelectGold, InkDark, onRestart, Modifier.fillMaxWidth())
+             Spacer(Modifier.height(10.dp))
+             DialogButton(stringResource(R.string.menu_new_game), QuitBg, TextCream, onNewGame, Modifier.fillMaxWidth())
++            if (onResign != null) {
++                Spacer(Modifier.height(10.dp))
++                DialogButton(stringResource(R.string.menu_resign), QuitBg, TextCream, onResign, Modifier.fillMaxWidth())
++            }
+             Spacer(Modifier.height(10.dp))
+             DialogButton(stringResource(R.string.menu_options), QuitBg, TextCream, onOptions, Modifier.fillMaxWidth())
+             Spacer(Modifier.height(10.dp))
+@@ -924,6 +1366,7 @@ fun PlayerBar(
+     isAi: Boolean = false,
+     plain: Boolean = false,
+     dimmed: Boolean = false,
++    clockMs: Long? = null,
+ ) {
+     val sideName = stringResource(if (side == Side.WHITE) R.string.white else R.string.black)
+     val name = if (isAi) stringResource(R.string.name_ai, sideName) else sideName
+@@ -952,6 +1395,17 @@ fun PlayerBar(
+             fontSize = 15.sp,
+             fontWeight = FontWeight.Medium,
+         )
++        if (clockMs != null) {
++            Text(
++                text = formatClock(clockMs),
++                color = if (clockMs < 10_000L) CheckRed else if (active) InkDark else TextCream,
++                fontSize = 15.sp,
++                fontWeight = FontWeight.Medium,
++                modifier = Modifier
++                    .align(Alignment.CenterEnd)
++                    .padding(end = 12.dp),
++            )
++        }
+     }
+ }
+ 
+@@ -1011,8 +1465,11 @@ fun CapturedStrip(capturedBy: Side, position: Position, modifier: Modifier = Mod
+     }
+ }
+ 
+-/** Exercice résolu : flèche verte de [from] à [to] et coche verte sur la case [to]. */
+-class SolvedMark(val from: Int, val to: Int)
++/**
++ * Exercice résolu : flèche verte de [from] à [to] et coche verte sur la case [to]. Sans [tick],
++ * seule la flèche est dessinée (coup conseillé).
++ */
++class SolvedMark(val from: Int, val to: Int, val tick: Boolean = true)
+ 
+ private fun DrawScope.drawSolvedMark(mark: SolvedMark, cell: Float, flipped: Boolean) {
+     fun center(sq: Int) = Offset((sq % 8 + 0.5f) * cell, (sq / 8 + 0.5f) * cell)
+@@ -1043,6 +1500,7 @@ private fun DrawScope.drawSolvedMark(mark: SolvedMark, cell: Float, flipped: Boo
+         }
+         drawPath(head, arrowColor)
+     }
++    if (!mark.tick) return
+     // Coche verte sur la cible ; elle pivote avec les pièces pour rester à l'endroit.
+     val c = center(mark.to)
+     withTransform({ if (flipped) rotate(180f, pivot = c) }) {
+@@ -1337,7 +1795,7 @@ private fun InfoDialog(title: String, body: String, onBack: () -> Unit) {
+ 
+ /** Bandeau du mode Ouvertures : ouverture en cours, avancement et dernier coup joué. */
+ @Composable
+-private fun OpeningPanel(opening: Opening?, step: Int) {
++private fun OpeningPanel(opening: Opening?, step: Int, test: OpeningTestState? = null, errors: Int = 0) {
+     val total = opening?.moves?.size ?: 0
+     val last = opening?.moves?.getOrNull(step - 1)
+     Column(
+@@ -1362,7 +1820,15 @@ private fun OpeningPanel(opening: Opening?, step: Int) {
+             progress += " · " + stringResource(R.string.openings_last, last.substring(0, 2), last.substring(2, 4))
+         }
+         Text(progress, color = TextCream, fontSize = 13.sp)
+-        if (step < total) {
++        if (test != null) {
++            val (message, color) = when (test) {
++                OpeningTestState.PLAYING -> stringResource(R.string.openings_test_play) to TextCream.copy(alpha = 0.7f)
++                OpeningTestState.WRONG -> stringResource(R.string.openings_test_wrong) to CheckRed
++                OpeningTestState.REPLYING -> stringResource(R.string.exercises_good_move) to MoveGreen
++                OpeningTestState.DONE -> stringResource(R.string.openings_test_done, errors) to SelectGold
++            }
++            Text(message, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
++        } else if (step < total) {
+             Text(
+                 stringResource(R.string.openings_hint),
+                 color = TextCream.copy(alpha = 0.7f),
+@@ -1570,6 +2036,98 @@ private fun ExerciseThemeDialog(onPick: (ExerciseTheme) -> Unit, onBack: () -> U
+     }
+ }
+ 
++/** Abandon : contre l'IA une simple confirmation, à deux joueurs on choisit qui abandonne. */
++@Composable
++private fun ResignDialog(vsAi: Boolean, humanSide: Side, onResign: (Side) -> Unit, onCancel: () -> Unit) {
++    Dialog(onDismissRequest = onCancel) {
++        Column(
++            modifier = Modifier
++                .clip(RoundedCornerShape(16.dp))
++                .background(BarBg)
++                .padding(20.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
++        ) {
++            Text(stringResource(R.string.resign_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
++            Spacer(Modifier.height(6.dp))
++            if (vsAi) {
++                Text(stringResource(R.string.resign_confirm_ai), color = TextCream, fontSize = 15.sp, textAlign = TextAlign.Center)
++                Spacer(Modifier.height(16.dp))
++                DialogButton(stringResource(R.string.menu_resign), SelectGold, InkDark, { onResign(humanSide) }, Modifier.fillMaxWidth())
++            } else {
++                Text(stringResource(R.string.resign_which), color = TextCream, fontSize = 15.sp, textAlign = TextAlign.Center)
++                Spacer(Modifier.height(16.dp))
++                DialogButton(stringResource(R.string.resign_white), SelectGold, InkDark, { onResign(Side.WHITE) }, Modifier.fillMaxWidth())
++                Spacer(Modifier.height(8.dp))
++                DialogButton(stringResource(R.string.resign_black), SelectGold, InkDark, { onResign(Side.BLACK) }, Modifier.fillMaxWidth())
++            }
++            Spacer(Modifier.height(8.dp))
++            DialogButton(stringResource(R.string.cancel), InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
++        }
++    }
++}
++
++/** Test d'ouverture : choix du camp que le joueur rejoue. */
++@Composable
++private fun TestSideDialog(onPick: (Side) -> Unit, onCancel: () -> Unit) {
++    Dialog(onDismissRequest = onCancel) {
++        Column(
++            modifier = Modifier
++                .clip(RoundedCornerShape(16.dp))
++                .background(BarBg)
++                .padding(20.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
++        ) {
++            Text(stringResource(R.string.openings_test), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
++            Spacer(Modifier.height(16.dp))
++            SectionLabel(stringResource(R.string.you_play))
++            ChoiceRow(listOf(stringResource(R.string.play_white), stringResource(R.string.play_black)), -1) {
++                onPick(if (it == 0) Side.WHITE else Side.BLACK)
++            }
++            Spacer(Modifier.height(12.dp))
++            DialogButton(stringResource(R.string.cancel), InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
++        }
++    }
++}
++
++/** Fin d'une ouverture : continuer la partie contre Stockfish depuis la position atteinte. */
++@Composable
++private fun ContinueAiDialog(
++    initialSide: Side,
++    initialLevel: AiLevel,
++    onStart: (Side, AiLevel) -> Unit,
++    onCancel: () -> Unit,
++) {
++    var side by remember { mutableStateOf(initialSide) }
++    var level by remember { mutableStateOf(initialLevel) }
++    val levels = AiLevel.entries
++    Dialog(onDismissRequest = onCancel) {
++        Column(
++            modifier = Modifier
++                .clip(RoundedCornerShape(16.dp))
++                .background(BarBg)
++                .verticalScroll(rememberScrollState())
++                .padding(20.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
++        ) {
++            Text(stringResource(R.string.continue_ai_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
++            Spacer(Modifier.height(16.dp))
++            SectionLabel(stringResource(R.string.level))
++            ChoiceRow(levels.take(2).map { stringResource(it.labelRes) }, levels.indexOf(level)) { level = levels[it] }
++            Spacer(Modifier.height(8.dp))
++            ChoiceRow(levels.drop(2).map { stringResource(it.labelRes) }, levels.indexOf(level) - 2) { level = levels[it + 2] }
++            Spacer(Modifier.height(14.dp))
++            SectionLabel(stringResource(R.string.you_play))
++            ChoiceRow(listOf(stringResource(R.string.play_white), stringResource(R.string.play_black)), if (side == Side.WHITE) 0 else 1) {
++                side = if (it == 0) Side.WHITE else Side.BLACK
++            }
++            Spacer(Modifier.height(20.dp))
++            DialogButton(stringResource(R.string.start), SelectGold, InkDark, { onStart(side, level) }, Modifier.fillMaxWidth())
++            Spacer(Modifier.height(10.dp))
++            DialogButton(stringResource(R.string.cancel), InkDark, TextCream, onCancel, Modifier.fillMaxWidth())
++        }
++    }
++}
++
+ @Composable
+ private fun DonateDialog(onBack: () -> Unit) {
+     val uriHandler = LocalUriHandler.current
+diff --git a/app/src/main/java/com/simplechess/Openings.kt b/app/src/main/java/com/simplechess/Openings.kt
+index c4e7fb0..e1278a5 100644
+--- a/app/src/main/java/com/simplechess/Openings.kt
++++ b/app/src/main/java/com/simplechess/Openings.kt
+@@ -44,6 +44,21 @@ enum class OpeningFamily(@StringRes val labelRes: Int) {
+     FLANK(R.string.family_flank),
+ }
+ 
++/** Où en est le test d'une ouverture : le joueur rejoue les coups de son camp, de mémoire. */
++enum class OpeningTestState {
++    /** Le joueur cherche le coup de l'ouverture (ou l'adversaire va jouer le sien). */
++    PLAYING,
++
++    /** Le dernier coup du joueur n'est pas celui de l'ouverture : la position n'a pas changé. */
++    WRONG,
++
++    /** Bon coup joué : l'adversaire va répondre avec le coup de l'ouverture. */
++    REPLYING,
++
++    /** Tous les coups de l'ouverture ont été joués. */
++    DONE,
++}
++
+ /** Nombre d'ouvertures affichées par page dans le sélecteur. */
+ const val OPENINGS_PER_PAGE = 10
+ 
+diff --git a/app/src/main/java/com/simplechess/TimeControl.kt b/app/src/main/java/com/simplechess/TimeControl.kt
+new file mode 100644
+index 0000000..ba29553
+--- /dev/null
++++ b/app/src/main/java/com/simplechess/TimeControl.kt
+@@ -0,0 +1,67 @@
++/*
++ * SimpleChess - jeu d'échecs pour Android
++ * Copyright (C) 2026 Christophe de Labrouhe
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++package com.simplechess
++
++import androidx.annotation.StringRes
++
++/**
++ * Cadences de la pendule (parties à 2 joueurs ou contre l'IA) : temps de départ de chaque camp et
++ * incrément ajouté après chaque coup joué.
++ */
++enum class TimeControl(@StringRes val labelRes: Int, val baseSeconds: Int, val incrementSeconds: Int) {
++    NONE(R.string.clock_none, 0, 0),
++    BLITZ_3_2(R.string.clock_3_2, 180, 2),
++    BLITZ_5(R.string.clock_5_0, 300, 0),
++    RAPID_10(R.string.clock_10_0, 600, 0),
++    RAPID_15_10(R.string.clock_15_10, 900, 10),
++    ;
++
++    val enabled: Boolean get() = baseSeconds > 0
++    val baseMs: Long get() = baseSeconds * 1000L
++    val incrementMs: Long get() = incrementSeconds * 1000L
++}
++
++/** Temps restant affiché sur la pendule : « 12:05 », ou « 9.4 » sous les 10 dernières secondes. */
++fun formatClock(ms: Long): String {
++    val v = ms.coerceAtLeast(0L)
++    if (v < 10_000L) return "${v / 1000}.${(v % 1000) / 100}"
++    val totalSeconds = (v + 999L) / 1000L
++    val seconds = totalSeconds % 60
++    return "${totalSeconds / 60}:${if (seconds < 10) "0" else ""}$seconds"
++}
++
++/**
++ * Le camp [side] peut-il encore mater avec ce qui lui reste ? Sinon, perdre au temps contre lui
++ * donne partie nulle. Un pion, une tour, une dame ou deux pièces mineures suffisent ; un roi seul
++ * ou avec un seul fou ou cavalier ne suffit pas.
++ */
++fun hasMatingMaterial(position: Position, side: Side): Boolean {
++    var minors = 0
++    for (p in position.board) {
++        if (p == null || p.side != side) continue
++        when (p.kind) {
++            Kind.PAWN, Kind.ROOK, Kind.QUEEN -> return true
++            Kind.BISHOP, Kind.KNIGHT -> minors++
++            Kind.KING -> {}
++        }
++    }
++    return minors >= 2
++}
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index e076587..94cf006 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -64,6 +64,33 @@
+     <string name="mode_openings">Aperturas</string>
+     <string name="openings_choose_title">Elige una apertura</string>
+     <string name="openings_choose_family_title">Elige una familia de aperturas</string>
++    <string name="clock_section">Reloj</string>
++    <string name="clock_none">Sin reloj</string>
++    <string name="clock_3_2">3 + 2</string>
++    <string name="clock_5_0">5 min</string>
++    <string name="clock_10_0">10 min</string>
++    <string name="clock_15_10">15 + 10</string>
++    <string name="resume_game">Reanudar la partida en curso</string>
++    <string name="menu_resign">Abandonar</string>
++    <string name="resign_title">Abandono</string>
++    <string name="resign_confirm_ai">¿Quieres abandonar la partida?</string>
++    <string name="resign_which">¿Quién abandona?</string>
++    <string name="resign_white">Las Blancas abandonan</string>
++    <string name="resign_black">Las Negras abandonan</string>
++    <string name="resign_end_white">Las Blancas abandonan: las Negras ganan la partida</string>
++    <string name="resign_end_black">Las Negras abandonan: las Blancas ganan la partida</string>
++    <string name="resign_end_you">Has abandonado: la IA gana la partida</string>
++    <string name="timeout_title">Tiempo agotado</string>
++    <string name="timeout_draw_message">Se acabó el tiempo, pero el rival no puede dar mate: tablas.</string>
++    <string name="advice_button">Consejo (%1$d restantes)</string>
++    <string name="advice_thinking">Pensando…</string>
++    <string name="openings_test">Ponerme a prueba</string>
++    <string name="openings_study">Estudiar la apertura</string>
++    <string name="openings_test_play">Juega las jugadas de la apertura</string>
++    <string name="openings_test_wrong">No es la jugada de la apertura, inténtalo de nuevo</string>
++    <string name="openings_test_done">¡Apertura dominada! Errores: %1$d</string>
++    <string name="openings_play_ai">Jugar contra la IA desde aquí</string>
++    <string name="continue_ai_title">Continuar contra la IA</string>
+     <string name="family_open_game">Juegos abiertos (1.e4 e5)</string>
+     <string name="family_sicilian">Defensa siciliana</string>
+     <string name="family_french">Defensa francesa</string>
+diff --git a/app/src/main/res/values-fr/strings.xml b/app/src/main/res/values-fr/strings.xml
+index 0fc839f..1344ad0 100644
+--- a/app/src/main/res/values-fr/strings.xml
++++ b/app/src/main/res/values-fr/strings.xml
+@@ -64,6 +64,33 @@
+     <string name="mode_openings">Ouvertures</string>
+     <string name="openings_choose_title">Choisissez une ouverture</string>
+     <string name="openings_choose_family_title">Choisissez une famille d\'ouvertures</string>
++    <string name="clock_section">Pendule</string>
++    <string name="clock_none">Sans pendule</string>
++    <string name="clock_3_2">3 + 2</string>
++    <string name="clock_5_0">5 min</string>
++    <string name="clock_10_0">10 min</string>
++    <string name="clock_15_10">15 + 10</string>
++    <string name="resume_game">Reprendre la partie en cours</string>
++    <string name="menu_resign">Abandonner</string>
++    <string name="resign_title">Abandon</string>
++    <string name="resign_confirm_ai">Voulez-vous abandonner la partie ?</string>
++    <string name="resign_which">Qui abandonne ?</string>
++    <string name="resign_white">Les Blancs abandonnent</string>
++    <string name="resign_black">Les Noirs abandonnent</string>
++    <string name="resign_end_white">Les Blancs abandonnent : les Noirs gagnent la partie</string>
++    <string name="resign_end_black">Les Noirs abandonnent : les Blancs gagnent la partie</string>
++    <string name="resign_end_you">Vous avez abandonné : l\'IA gagne la partie</string>
++    <string name="timeout_title">Temps écoulé</string>
++    <string name="timeout_draw_message">Le temps est écoulé, mais l\'adversaire ne peut pas mater : partie nulle.</string>
++    <string name="advice_button">Conseil (%1$d restant(s))</string>
++    <string name="advice_thinking">Réflexion…</string>
++    <string name="openings_test">Me tester</string>
++    <string name="openings_study">Étudier l\'ouverture</string>
++    <string name="openings_test_play">Jouez les coups de l\'ouverture</string>
++    <string name="openings_test_wrong">Ce n\'est pas le coup de l\'ouverture, réessayez</string>
++    <string name="openings_test_done">Ouverture réussie ! Erreurs : %1$d</string>
++    <string name="openings_play_ai">Jouer contre l\'IA depuis ici</string>
++    <string name="continue_ai_title">Continuer contre l\'IA</string>
+     <string name="family_open_game">Parties ouvertes (1.e4 e5)</string>
+     <string name="family_sicilian">Défense sicilienne</string>
+     <string name="family_french">Défense française</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 92ea554..38e8054 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -64,6 +64,33 @@
+     <string name="mode_openings">Openings</string>
+     <string name="openings_choose_title">Choose an opening</string>
+     <string name="openings_choose_family_title">Choose an opening family</string>
++    <string name="clock_section">Clock</string>
++    <string name="clock_none">No clock</string>
++    <string name="clock_3_2">3 + 2</string>
++    <string name="clock_5_0">5 min</string>
++    <string name="clock_10_0">10 min</string>
++    <string name="clock_15_10">15 + 10</string>
++    <string name="resume_game">Resume the game in progress</string>
++    <string name="menu_resign">Resign</string>
++    <string name="resign_title">Resignation</string>
++    <string name="resign_confirm_ai">Do you want to resign this game?</string>
++    <string name="resign_which">Who resigns?</string>
++    <string name="resign_white">White resigns</string>
++    <string name="resign_black">Black resigns</string>
++    <string name="resign_end_white">White resigns: Black wins the game</string>
++    <string name="resign_end_black">Black resigns: White wins the game</string>
++    <string name="resign_end_you">You resigned: the AI wins the game</string>
++    <string name="timeout_title">Time is up</string>
++    <string name="timeout_draw_message">Time ran out, but the opponent cannot checkmate: draw.</string>
++    <string name="advice_button">Advice (%1$d left)</string>
++    <string name="advice_thinking">Thinking…</string>
++    <string name="openings_test">Test myself</string>
++    <string name="openings_study">Study the opening</string>
++    <string name="openings_test_play">Play the moves of the opening</string>
++    <string name="openings_test_wrong">Not the book move, try again</string>
++    <string name="openings_test_done">Opening mastered! Mistakes: %1$d</string>
++    <string name="openings_play_ai">Play against the AI from here</string>
++    <string name="continue_ai_title">Play on against the AI</string>
+     <string name="family_open_game">Open games (1.e4 e5)</string>
+     <string name="family_sicilian">Sicilian Defence</string>
+     <string name="family_french">French Defence</string>
+diff --git a/app/src/test/java/com/simplechess/GameSaveTest.kt b/app/src/test/java/com/simplechess/GameSaveTest.kt
+new file mode 100644
+index 0000000..71c62dd
+--- /dev/null
++++ b/app/src/test/java/com/simplechess/GameSaveTest.kt
+@@ -0,0 +1,60 @@
++/*
++ * SimpleChess - jeu d'échecs pour Android
++ * Copyright (C) 2026 Christophe de Labrouhe
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++package com.simplechess
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class GameSaveTest {
++    private val sample = SavedGame(
++        mode = GameMode.VS_AI,
++        humanSide = Side.BLACK,
++        level = AiLevel.HARD,
++        timeControl = TimeControl.RAPID_15_10,
++        fen = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
++        startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
++        whiteMs = 812_345L,
++        blackMs = 15_000L,
++        adviceLeft = 2,
++    )
++
++    @Test
++    fun roundTrip() {
++        assertEquals(sample, SavedGame.decode(sample.encode()))
++    }
++
++    @Test
++    fun roundTripWithoutCustomStart() {
++        val game = sample.copy(startFen = null, mode = GameMode.TWO_PLAYERS)
++        assertEquals(game, SavedGame.decode(game.encode()))
++    }
++
++    @Test
++    fun invalidContentIsIgnored() {
++        assertNull(SavedGame.decode(null))
++        assertNull(SavedGame.decode(""))
++        assertNull(SavedGame.decode("n'importe quoi"))
++        assertNull(SavedGame.decode(sample.encode().replace("mode=VS_AI", "mode=EXERCISES")))
++        assertNull(SavedGame.decode(sample.encode().replace("white=812345", "white=abc")))
++        assertNull(SavedGame.decode(sample.encode().replace(" b KQkq e3 0 1", "")))
++    }
++}
+diff --git a/app/src/test/java/com/simplechess/TimeControlTest.kt b/app/src/test/java/com/simplechess/TimeControlTest.kt
+new file mode 100644
+index 0000000..417f6a3
+--- /dev/null
++++ b/app/src/test/java/com/simplechess/TimeControlTest.kt
+@@ -0,0 +1,64 @@
++/*
++ * SimpleChess - jeu d'échecs pour Android
++ * Copyright (C) 2026 Christophe de Labrouhe
++ *
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++
++package com.simplechess
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++class TimeControlTest {
++    @Test
++    fun noClockIsDisabled() {
++        assertFalse(TimeControl.NONE.enabled)
++        assertTrue(TimeControl.BLITZ_3_2.enabled)
++        assertEquals(180_000L, TimeControl.BLITZ_3_2.baseMs)
++        assertEquals(2_000L, TimeControl.BLITZ_3_2.incrementMs)
++        assertEquals(0L, TimeControl.BLITZ_5.incrementMs)
++    }
++
++    @Test
++    fun clockFormat() {
++        assertEquals("0.0", formatClock(0))
++        assertEquals("0.0", formatClock(-50))
++        assertEquals("9.4", formatClock(9_400))
++        assertEquals("0:10", formatClock(10_000))
++        assertEquals("0:11", formatClock(10_001))
++        assertEquals("1:05", formatClock(65_000))
++        assertEquals("10:00", formatClock(600_000))
++        assertEquals("10:00", formatClock(599_999))
++    }
++
++    @Test
++    fun matingMaterial() {
++        fun has(fen: String, side: Side) = hasMatingMaterial(positionFromFen(fen), side)
++        assertFalse(has("7k/8/8/8/8/8/8/K7 w - -", Side.WHITE))
++        assertFalse(has("7k/8/8/8/8/8/8/KB6 w - -", Side.WHITE))
++        assertFalse(has("7k/8/8/8/8/8/8/KN6 w - -", Side.WHITE))
++        assertTrue(has("7k/8/8/8/8/8/8/KNN5 w - -", Side.WHITE))
++        assertTrue(has("7k/8/8/8/8/8/8/KBN5 w - -", Side.WHITE))
++        assertTrue(has("7k/8/8/8/8/8/P7/K7 w - -", Side.WHITE))
++        assertTrue(has("7k/8/8/8/8/8/8/KR6 w - -", Side.WHITE))
++        assertTrue(has("7k/8/8/8/8/8/8/KQ6 w - -", Side.WHITE))
++        // Les pièces de l'autre camp ne comptent pas.
++        assertFalse(has("7k/8/8/8/8/8/8/KQ6 w - -", Side.BLACK))
++    }
++}

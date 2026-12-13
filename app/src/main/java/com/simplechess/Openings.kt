@@ -44,6 +44,21 @@ enum class OpeningFamily(@StringRes val labelRes: Int) {
     FLANK(R.string.family_flank),
 }
 
+/** Où en est le test d'une ouverture : le joueur rejoue les coups de son camp, de mémoire. */
+enum class OpeningTestState {
+    /** Le joueur cherche le coup de l'ouverture (ou l'adversaire va jouer le sien). */
+    PLAYING,
+
+    /** Le dernier coup du joueur n'est pas celui de l'ouverture : la position n'a pas changé. */
+    WRONG,
+
+    /** Bon coup joué : l'adversaire va répondre avec le coup de l'ouverture. */
+    REPLYING,
+
+    /** Tous les coups de l'ouverture ont été joués. */
+    DONE,
+}
+
 /** Nombre d'ouvertures affichées par page dans le sélecteur. */
 const val OPENINGS_PER_PAGE = 10
 

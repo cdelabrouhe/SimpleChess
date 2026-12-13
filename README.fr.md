@@ -11,11 +11,18 @@ Code source : <https://github.com/cdelabrouhe/SimpleChess>
 ## Fonctionnalités
 
 - Règles complètes des échecs.
-- Quatre modes : **2 joueurs**, **contre l'IA** (4 niveaux), **Ouvertures** (110 ouvertures,
-  jouées coup par coup avec le bouton *Coup suivant*) et **Exercices** (trouver le meilleur coup, avec un bouton *Indice*) :
+- Quatre modes : **2 joueurs**, **contre l'IA** (4 niveaux), **Ouvertures** (110 ouvertures
+  classées par familles, étudiées coup par coup avec le bouton *Coup suivant*, ou en mode
+  *Me tester* où l'on rejoue les coups de mémoire ; on peut ensuite continuer contre l'IA depuis la
+  position finale) et **Exercices** (trouver le meilleur coup, avec un bouton *Indice*) :
   mat en 1, 2 et 3 ; fourchette, clouage, enfilade, attaque double, attaque à la découverte,
   pièce non défendue, sacrifice ; roi et dame ou roi et tour contre roi, opposition, promotion d'un
-  pion et roi actif dans les finales (environ 150 positions, chacune vérifiée avec Stockfish).
+  pion et roi actif dans les finales (environ 775 positions ; les mats et les finales sont vérifiés
+  par recherche exhaustive).
+- Pendule (3+2, 5, 10, 15+10), abandon, et un nombre limité de *Conseils* (coup suggéré par
+  Stockfish) en jouant contre l'IA.
+- La partie en cours est sauvegardée et peut être reprise au lancement suivant ; l'exercice et
+  l'ouverture atteints sont aussi mémorisés.
 - Anglais, français et espagnol, selon la langue du système.
 
 ## Compilation
