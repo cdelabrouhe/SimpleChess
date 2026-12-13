@@ -63,6 +63,16 @@
     <string name="donate_open">Ouvrir la page Ko-fi</string>
     <string name="mode_openings">Ouvertures</string>
     <string name="openings_choose_title">Choisissez une ouverture</string>
+    <string name="openings_choose_family_title">Choisissez une famille d\'ouvertures</string>
+    <string name="family_open_game">Parties ouvertes (1.e4 e5)</string>
+    <string name="family_sicilian">Défense sicilienne</string>
+    <string name="family_french">Défense française</string>
+    <string name="family_caro_kann">Défense Caro-Kann</string>
+    <string name="family_other_e4">Autres défenses à 1.e4</string>
+    <string name="family_queens_gambit">Gambit dame et Slave</string>
+    <string name="family_indian">Défenses indiennes</string>
+    <string name="family_other_d4">Autres systèmes à 1.d4</string>
+    <string name="family_flank">Ouvertures de flanc</string>
     <string name="openings_start">Choisir une ouverture…</string>
     <string name="page_previous">Précédent</string>
     <string name="page_next">Suivant</string>

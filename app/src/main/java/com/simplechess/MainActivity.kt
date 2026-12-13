@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -143,6 +144,9 @@ data class GameSettings(
 
 @Composable
 fun ChessApp(onQuit: () -> Unit) {
+    val context = LocalContext.current
+    val exerciseProgress = remember { ExerciseProgress(context) }
+    val openingProgress = remember { OpeningProgress(context) }
     var settings by remember { mutableStateOf(GameSettings()) }
     var position by remember { mutableStateOf(Position.initial()) }
     var selected by remember { mutableIntStateOf(-1) }
@@ -157,6 +161,8 @@ fun ChessApp(onQuit: () -> Unit) {
     var currentOpening by remember { mutableStateOf<Opening?>(null) }
     var openingStep by remember { mutableIntStateOf(0) }
     var pendingOpenings by remember { mutableStateOf<GameSettings?>(null) }
+    // Famille d'ouvertures choisie (étape 2 du choix : famille, puis ouverture de la famille).
+    var pendingOpeningFamily by remember { mutableStateOf<OpeningFamily?>(null) }
     // Mode Exercices : exercices du thème choisi, exercice en cours, coups de la solution déjà
     // joués (les deux camps), état de l'exercice et réglages en attente du choix du thème.
     var exerciseList by remember { mutableStateOf<List<Exercise>>(emptyList()) }
@@ -280,6 +286,12 @@ fun ChessApp(onQuit: () -> Unit) {
         selected = -1
         aiMoveHint = move
         openingStep += 1
+        // Ouverture terminée : au prochain lancement, le sélecteur proposera la suivante.
+        if (openingStep >= opening.moves.size) {
+            val inFamily = openingsOf(opening.family)
+            val idx = inFamily.indexOf(opening)
+            if (idx >= 0) openingProgress.markFinished(opening.family, idx, inFamily.size)
+        }
     }
 
     fun onSquareTapped(sq: Int) {
@@ -361,6 +373,10 @@ fun ChessApp(onQuit: () -> Unit) {
     LaunchedEffect(exerciseState) {
         if (exerciseState != ExerciseState.SOLVED) return@LaunchedEffect
         showSolvedMark = true
+        // On mémorise tout de suite l'exercice résolu : au prochain lancement, le thème reprend au suivant.
+        exerciseList.getOrNull(exerciseIndex)?.let {
+            exerciseProgress.markSolved(it.theme, exerciseIndex, exerciseList.size)
+        }
         delay(EXERCISE_SOLVED_MS)
         showSolvedMark = false
         if (exerciseIndex + 1 >= exerciseList.size) {
@@ -546,7 +562,7 @@ fun ChessApp(onQuit: () -> Unit) {
             initial = settings,
             onStart = { chosen ->
                 if (chosen.mode == GameMode.OPENINGS) {
-                    // Le mode Ouvertures demande d'abord de choisir une ouverture.
+                    // Le mode Ouvertures demande d'abord de choisir une famille, puis une ouverture.
                     pendingOpenings = chosen
                     newGameOpen = false
                 } else if (chosen.mode == GameMode.EXERCISES) {
@@ -586,20 +602,33 @@ fun ChessApp(onQuit: () -> Unit) {
     }
 
     pendingOpenings?.let { chosen ->
-        OpeningPickerDialog(
-            onPick = { opening ->
-                settings = chosen
-                currentOpening = opening
-                exerciseList = emptyList()
-                restart()
-                firstLaunch = false
-                pendingOpenings = null
-            },
-            onBack = {
-                pendingOpenings = null
-                newGameOpen = true
-            },
-        )
+        val family = pendingOpeningFamily
+        if (family == null) {
+            OpeningFamilyDialog(
+                onPick = { pendingOpeningFamily = it },
+                onBack = {
+                    pendingOpenings = null
+                    newGameOpen = true
+                },
+            )
+        } else {
+            val inFamily = openingsOf(family)
+            OpeningPickerDialog(
+                family = family,
+                openings = inFamily,
+                suggested = openingProgress.nextIndex(family, inFamily.size),
+                onPick = { opening ->
+                    settings = chosen
+                    currentOpening = opening
+                    exerciseList = emptyList()
+                    restart()
+                    firstLaunch = false
+                    pendingOpenings = null
+                    pendingOpeningFamily = null
+                },
+                onBack = { pendingOpeningFamily = null },
+            )
+        }
     }
 
     if (exerciseDialog) {
@@ -621,7 +650,8 @@ fun ChessApp(onQuit: () -> Unit) {
             onPick = { theme ->
                 settings = chosen
                 currentOpening = null
-                loadExercises(exercisesOf(theme), 0)
+                val list = exercisesOf(theme)
+                loadExercises(list, exerciseProgress.nextIndex(theme, list.size))
                 introTheme = theme
                 firstLaunch = false
                 pendingExercises = null
@@ -1343,12 +1373,19 @@ private fun OpeningPanel(opening: Opening?, step: Int) {
     }
 }
 
-/** Liste des ouvertures du mode Ouvertures, par pages de [OPENINGS_PER_PAGE]. */
+/** Ouvertures d'une famille, par pages de [OPENINGS_PER_PAGE] ; la suggérée est en doré. */
 @Composable
-private fun OpeningPickerDialog(onPick: (Opening) -> Unit, onBack: () -> Unit) {
-    var page by remember { mutableIntStateOf(0) }
-    val pages = (OPENINGS.size + OPENINGS_PER_PAGE - 1) / OPENINGS_PER_PAGE
-    val items = OPENINGS.drop(page * OPENINGS_PER_PAGE).take(OPENINGS_PER_PAGE)
+private fun OpeningPickerDialog(
+    family: OpeningFamily,
+    openings: List<Opening>,
+    suggested: Int,
+    onPick: (Opening) -> Unit,
+    onBack: () -> Unit,
+) {
+    // Le sélecteur s'ouvre sur la page de l'ouverture suggérée (celle qui suit la dernière terminée).
+    var page by remember { mutableIntStateOf(suggested / OPENINGS_PER_PAGE) }
+    val pages = (openings.size + OPENINGS_PER_PAGE - 1) / OPENINGS_PER_PAGE
+    val items = openings.drop(page * OPENINGS_PER_PAGE).take(OPENINGS_PER_PAGE)
     Dialog(onDismissRequest = onBack) {
         Column(
             modifier = Modifier
@@ -1357,7 +1394,7 @@ private fun OpeningPickerDialog(onPick: (Opening) -> Unit, onBack: () -> Unit) {
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(stringResource(R.string.openings_choose_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(family.labelRes), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(12.dp))
             Column(
                 modifier = Modifier
@@ -1366,7 +1403,14 @@ private fun OpeningPickerDialog(onPick: (Opening) -> Unit, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items.forEach { opening ->
-                    DialogButton(stringResource(opening.nameRes), InkDark, TextCream, { onPick(opening) }, Modifier.fillMaxWidth())
+                    val isSuggested = openings.indexOf(opening) == suggested
+                    DialogButton(
+                        stringResource(opening.nameRes),
+                        if (isSuggested) SelectGold else InkDark,
+                        if (isSuggested) InkDark else TextCream,
+                        { onPick(opening) },
+                        Modifier.fillMaxWidth(),
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -1454,6 +1498,40 @@ private fun ExerciseSolvedDialog(onNext: () -> Unit, onThemes: () -> Unit, onClo
             DialogButton(stringResource(R.string.exercises_next), SelectGold, InkDark, onNext, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             DialogButton(stringResource(R.string.exercises_other_theme), QuitBg, TextCream, onThemes, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun OpeningFamilyDialog(onPick: (OpeningFamily) -> Unit, onBack: () -> Unit) {
+    Dialog(onDismissRequest = onBack) {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(BarBg)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.openings_choose_family_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OpeningFamily.entries.forEach { family ->
+                    DialogButton(
+                        stringResource(R.string.exercises_theme_entry, stringResource(family.labelRes), openingsOf(family).size),
+                        InkDark,
+                        TextCream,
+                        { onPick(family) },
+                        Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            DialogButton(stringResource(R.string.back), QuitBg, TextCream, onBack, Modifier.fillMaxWidth())
         }
     }
 }
