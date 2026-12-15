@@ -73,6 +73,10 @@ Trois fichiers de ressources à tenir **synchronisés** (259 chaînes chacun) : 
 
 SharedPreferences uniquement : partie en cours (`GameSaveStore`), progression exercices, progression ouvertures. Si le format de `SavedGame.encode()` change, `decode` doit rester tolérant (renvoie `null` sur donnée invalide) ; voir `GameSaveTest`.
 
+## Relais du mode en ligne (`server/`)
+
+Worker Cloudflare en TypeScript (un Durable Object par partie), indépendant du build Gradle. Protocole, commandes et règles côté application : `server/README.md`, à tenir à jour avec le code. Dans `server/` : `npm test` et `npm run typecheck` après toute modification. `src/game.ts` contient la logique pure (l'heure `now` est toujours passée en paramètre), `src/index.ts` le réseau, le stockage et les alarmes. Le relais ne connaît pas les règles des échecs : ne pas y dupliquer `ChessEngine`. Le client Android n'existe pas encore. Les applications installées parlent `/v1/` : ne pas en casser le format.
+
 ## Tests (`app/src/test/java/com/simplechess/`)
 
 `ChessEngineTest` (règles, perft-like, roque, prise en passant, promotion, statuts), `GameHistoryTest` (répétition, 50 coups), `ExercisesTest`, `ExerciseProgressTest`, `OpeningFamiliesTest`, `GameSaveTest`, `TimeControlTest`, `StockfishPlayerTest` (FEN et `findMove` uniquement ; pas de lancement du moteur natif en JVM). Les tests utilisent `org.junit` et `assertEquals(message, attendu, réel)` avec messages en français citant le FEN fautif.
