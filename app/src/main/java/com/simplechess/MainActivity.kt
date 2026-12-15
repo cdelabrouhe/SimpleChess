@@ -96,15 +96,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val BgDark = Color(0xFF1F1B18)
-private val BarBg = Color(0xFF3A322C)
+internal val BarBg = Color(0xFF3A322C)
 private val LightSquare = Color(0xFFEBD9B4)
 private val DarkSquare = Color(0xFF9C6B45)
 private val MoveGreen = Color(0xFF4CAF50)
-private val CheckRed = Color(0xFFE53935)
-private val SelectGold = Color(0xFFF2C94C)
-private val TextCream = Color(0xFFF5EBD7)
-private val InkDark = Color(0xFF2B2420)
-private val QuitBg = Color(0xFF4A4038)
+internal val CheckRed = Color(0xFFE53935)
+internal val SelectGold = Color(0xFFF2C94C)
+internal val TextCream = Color(0xFFF5EBD7)
+internal val InkDark = Color(0xFF2B2420)
+internal val QuitBg = Color(0xFF4A4038)
 
 private const val DONATE_URL = "https://ko-fi.com/cdelab"
 private const val SOURCES_URL = "https://github.com/cdelabrouhe/SimpleChess"
@@ -141,9 +141,10 @@ class MainActivity : ComponentActivity() {
 /**
  * Réglages de la partie : 2 joueurs sur le même écran, un joueur contre Stockfish, ou le mode
  * Ouvertures (le joueur ne touche pas aux pièces : le bouton « Coup suivant » joue l'ouverture),
- * ou le mode Exercices (le joueur doit trouver le bon coup d'une position imposée).
+ * ou le mode Exercices (le joueur doit trouver le bon coup d'une position imposée), ou une partie en
+ * ligne contre un autre joueur ([GameSettings.humanSide] est alors donné par le relais).
  */
-enum class GameMode { TWO_PLAYERS, VS_AI, OPENINGS, EXERCISES }
+enum class GameMode { TWO_PLAYERS, VS_AI, OPENINGS, EXERCISES, ONLINE }
 
 data class GameSettings(
     val mode: GameMode = GameMode.TWO_PLAYERS,
@@ -223,13 +224,23 @@ fun ChessApp(onQuit: () -> Unit) {
     var testRun by remember { mutableIntStateOf(0) }
     var testSidePicker by remember { mutableStateOf(false) }
     var continueAiOpen by remember { mutableStateOf(false) }
+    // Mode en ligne. L'adresse du relais est vide dans un build sans mode en ligne.
+    val relay = remember { BuildConfig.RELAY_URL.takeIf { it.isNotEmpty() }?.let { RelayClient(it) } }
+    val ticketStore = remember { OnlineTicketStore(context) }
+    var onlineRoom by remember { mutableStateOf<OnlineRoom?>(null) }
+    // Numéro, dans la salle, de la partie contenue dans [history] ; 0 avant le premier état reçu.
+    var onlineGameNumber by remember { mutableIntStateOf(0) }
+    var onlineSetupOpen by remember { mutableStateOf(false) }
+    var onlineFailure by remember { mutableStateOf<OnlineFailure?>(null) }
 
     val exerciseMode = settings.mode == GameMode.EXERCISES
     val exercise = exerciseList.getOrNull(exerciseIndex)
 
     val status = remember(history) { history.status() }
     // Mode Exercices : un mat est la solution, pas la fin d'une partie (pas de boîte de fin).
-    val gameOver = manualEnd != null || (!exerciseMode && status.isOver)
+    val onlineGame = settings.mode == GameMode.ONLINE
+    val onlineState = onlineRoom?.state
+    val gameOver = manualEnd != null || (!exerciseMode && status.isOver) || (onlineGame && onlineState?.result != null)
     val legal = remember(position, selected) {
         if (selected >= 0) position.legalMovesFrom(selected) else emptyList()
     }
@@ -240,7 +251,11 @@ fun ChessApp(onQuit: () -> Unit) {
     val openingsMode = settings.mode == GameMode.OPENINGS
     val aiTurn = aiGame && !gameOver && position.turn == settings.aiSide
     val openingTestMode = openingsMode && openingTest
+    // Un seul joueur devant l'écran, face à un adversaire : l'IA ou un joueur en ligne.
+    val facingOpponent = aiGame || onlineGame
     val clockEnabled = settings.timeControl.enabled && (settings.mode == GameMode.TWO_PLAYERS || aiGame)
+    // En ligne, c'est le relais qui tient la pendule : elle est seulement affichée.
+    val showClock = clockEnabled || (onlineGame && (onlineState?.baseSeconds ?: 0) > 0)
 
     // Recommence la partie, ou l'exercice en cours dans le mode Exercices.
     fun restart() {
@@ -315,6 +330,55 @@ fun ChessApp(onQuit: () -> Unit) {
         adviceMove = null
         firstLaunch = false
         newGameOpen = false
+    }
+
+    // Prend une place dans une salle en ligne ; la partie elle-même arrive avec le premier état.
+    fun enterOnline(ticket: OnlineTicket) {
+        val client = relay ?: return
+        settings = settings.copy(mode = GameMode.ONLINE, timeControl = TimeControl.NONE)
+        currentOpening = null
+        openingTest = false
+        customStart = null
+        exerciseList = emptyList()
+        restart()
+        onlineGameNumber = 0
+        onlineRoom = OnlineRoom(client, ticket)
+        onlineSetupOpen = false
+        firstLaunch = false
+    }
+
+    // Quitte définitivement la salle et revient au choix d'une partie.
+    fun leaveOnline() {
+        onlineRoom = null
+        ticketStore.clear()
+        firstLaunch = true
+        newGameOpen = true
+    }
+
+    // État reçu du relais. [refused] : il vient de refuser un message, son état fait foi. Renvoie faux
+    // si l'adversaire a envoyé un coup illégal.
+    fun onOnlineState(room: OnlineRoom, state: OnlineState, refused: Boolean): Boolean {
+        ticketStore.save(room.ticket)
+        if (settings.humanSide != state.you) settings = settings.copy(humanSide = state.you)
+        val sync = syncOnline(history, onlineGameNumber, state, keepPending = !refused) ?: return false
+        onlineGameNumber = state.game
+        if (sync.history !== history) {
+            selected = -1
+            pendingPromotion = null
+            history = sync.history
+            aiMoveHint = sync.opponentMove
+        }
+        if (state.phase != OnlinePhase.PLAYING) {
+            selected = -1
+            pendingPromotion = null
+            resignOpen = false
+        }
+        if (sync.pending) room.sendLastMove(history)
+        // Fin annoncée par l'adversaire : on la confirme si l'échiquier dit la même chose.
+        if (state.claim != null && state.claim == OnlineEndReason.of(history.status()) && history.position.turn == state.you) {
+            room.send(OnlineAction.CONFIRM)
+        }
+        return true
     }
 
     // Temps ajouté à la pendule de [mover] après son coup (incrément de la cadence).
@@ -429,6 +493,7 @@ fun ChessApp(onQuit: () -> Unit) {
         addIncrement(current.turn)
         history = history.play(move)
         aiMoveHint = null
+        if (settings.mode == GameMode.ONLINE) onlineRoom?.sendLastMove(history)
     }
 
     // Mode Ouvertures : le bouton « Coup suivant » joue le coup suivant de l'ouverture choisie.
@@ -455,6 +520,11 @@ fun ChessApp(onQuit: () -> Unit) {
         val liveAiTurn = mode == GameMode.VS_AI && current.turn == settings.aiSide &&
             !history.status().isOver
         if (liveAiTurn || pendingPromotion != null) return
+        // En ligne : seulement ses propres coups, et tant que la partie est en cours.
+        if (mode == GameMode.ONLINE) {
+            val state = onlineRoom?.state ?: return
+            if (state.phase != OnlinePhase.PLAYING || current.turn != state.you) return
+        }
         // Mode Exercices : pas de jeu pendant la réponse de l'adversaire ni une fois résolu.
         if (mode == GameMode.EXERCISES) {
             if (exerciseState == ExerciseState.REPLYING || exerciseState == ExerciseState.SOLVED ||
@@ -522,6 +592,33 @@ fun ChessApp(onQuit: () -> Unit) {
                 return@LaunchedEffect
             }
             if (side == Side.WHITE) whiteMs = left else blackMs = left
+        }
+    }
+
+    // Mode en ligne : connexion à la salle, coupée quand l'application est à l'arrière-plan. La place
+    // est gardée par le relais : au retour, la partie est rechargée en entier.
+    LaunchedEffect(settings.mode) {
+        if (settings.mode != GameMode.ONLINE) onlineRoom = null
+    }
+    LaunchedEffect(onlineRoom, appPaused) {
+        val room = onlineRoom ?: return@LaunchedEffect
+        if (appPaused) return@LaunchedEffect
+        val failure = room.run { state, refused -> onOnlineState(room, state, refused) }
+        if (failure.isFinal && ticketStore.load() == room.ticket) ticketStore.clear()
+        onlineFailure = failure
+        onlineRoom = null
+    }
+    // Pendule du relais : décompte local entre deux états, sans jamais faire tomber le drapeau.
+    LaunchedEffect(onlineState) {
+        val state = onlineState ?: return@LaunchedEffect
+        val received = SystemClock.elapsedRealtime()
+        whiteMs = state.whiteMs
+        blackMs = state.blackMs
+        while (state.running != null) {
+            delay(CLOCK_TICK_MS)
+            val elapsed = SystemClock.elapsedRealtime() - received
+            if (state.running == Side.WHITE) whiteMs = (state.whiteMs - elapsed).coerceAtLeast(0L)
+            else blackMs = (state.blackMs - elapsed).coerceAtLeast(0L)
         }
     }
 
@@ -662,18 +759,18 @@ fun ChessApp(onQuit: () -> Unit) {
     // face à l'écran ; s'il joue les Noirs, le plateau est tourné pour qu'il soit en bas.
     // Exercices : un seul joueur, le camp qui a le trait est en bas.
     val exerciseSide = exercise?.playerSide ?: Side.WHITE
-    val topSide = if (aiGame) settings.aiSide
+    val topSide = if (facingOpponent) settings.humanSide.other
     else if (exerciseMode) exerciseSide.other
     else if (openingTestMode) testSide.other
     else Side.BLACK
-    val bottomSide = if (aiGame) settings.humanSide
+    val bottomSide = if (facingOpponent) settings.humanSide
     else if (exerciseMode) exerciseSide
     else if (openingTestMode) testSide
     else Side.WHITE
-    val boardRotated = (aiGame && settings.humanSide == Side.BLACK) ||
+    val boardRotated = (facingOpponent && settings.humanSide == Side.BLACK) ||
         (exerciseMode && exerciseSide == Side.BLACK) ||
         (openingTestMode && testSide == Side.BLACK)
-    val singleViewer = aiGame || openingsMode || exerciseMode
+    val singleViewer = facingOpponent || openingsMode || exerciseMode
     // Exercice résolu : flèche verte de la pièce qui a joué jusqu'au roi mat (ou, sans mat, de la
     // case de départ à la case d'arrivée) et coche verte sur sa cible.
     val solvedMark = solvedMove?.takeIf { showSolvedMark }?.let { m ->
@@ -685,7 +782,7 @@ fun ChessApp(onQuit: () -> Unit) {
     }
     // Fin de l'ouverture : plus de joueur « actif », c'est le bouton Menu qui est mis en avant.
     val openingDone = openingsMode && currentOpening != null && openingStep >= currentOpening!!.moves.size
-    val piecesFlipped = if (aiGame || exerciseMode || openingTestMode) boardRotated else if (openingsMode) false else position.turn == Side.BLACK
+    val piecesFlipped = if (facingOpponent || exerciseMode || openingTestMode) boardRotated else if (openingsMode) false else position.turn == Side.BLACK
     // Conseil : flèche verte (sans coche) du coup suggéré.
     val adviceMark = adviceMove?.let { SolvedMark(from = it.from, to = it.to, tick = false) }
 
@@ -708,9 +805,10 @@ fun ChessApp(onQuit: () -> Unit) {
                 status = status,
                 modifier = if (singleViewer) Modifier else Modifier.rotate(180f),
                 isAi = aiGame,
+                isRemote = onlineGame,
                 plain = openingsMode || exerciseMode,
                 dimmed = openingDone,
-                clockMs = if (clockEnabled) (if (topSide == Side.WHITE) whiteMs else blackMs) else null,
+                clockMs = if (showClock) (if (topSide == Side.WHITE) whiteMs else blackMs) else null,
             )
             Spacer(Modifier.height(6.dp))
             // Pas de pièces capturées dans les exercices : la position de départ est incomplète.
@@ -751,7 +849,7 @@ fun ChessApp(onQuit: () -> Unit) {
                 bottomSide, position.turn, status,
                 plain = openingsMode || exerciseMode,
                 dimmed = openingDone,
-                clockMs = if (clockEnabled) (if (bottomSide == Side.WHITE) whiteMs else blackMs) else null,
+                clockMs = if (showClock) (if (bottomSide == Side.WHITE) whiteMs else blackMs) else null,
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -840,6 +938,10 @@ fun ChessApp(onQuit: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
         }
+        onlineRoom?.let { room ->
+            OnlinePanel(room)
+            Spacer(Modifier.height(8.dp))
+        }
         if (aiGame && !gameOver && (adviceLeft > 0 || adviceLoading)) {
             ActionButton(
                 label = if (adviceLoading) {
@@ -855,7 +957,10 @@ fun ChessApp(onQuit: () -> Unit) {
     }
 
     if (menuOpen) {
-        val canResign = (settings.mode == GameMode.TWO_PLAYERS || aiGame) && !gameOver
+        // Hors connexion, le relais ne recevrait ni l'abandon ni la proposition de nulle.
+        val onlinePlaying = onlineGame && onlineRoom?.connected == true && onlineState?.phase == OnlinePhase.PLAYING
+        val canResign = (settings.mode == GameMode.TWO_PLAYERS || aiGame || onlinePlaying) && !gameOver
+        val canOfferDraw = onlinePlaying && !gameOver && onlineState.drawOffer == null
         val resignAction: (() -> Unit)? = if (canResign) {
             {
                 menuOpen = false
@@ -866,9 +971,21 @@ fun ChessApp(onQuit: () -> Unit) {
         }
         MenuDialog(
             onResign = resignAction,
-            onRestart = {
-                restart()
-                menuOpen = false
+            onOfferDraw = if (canOfferDraw) {
+                {
+                    menuOpen = false
+                    onlineRoom?.send(OnlineAction.DRAW)
+                }
+            } else {
+                null
+            },
+            onRestart = if (onlineGame) {
+                null
+            } else {
+                {
+                    restart()
+                    menuOpen = false
+                }
             },
             onNewGame = {
                 menuOpen = false
@@ -887,12 +1004,17 @@ fun ChessApp(onQuit: () -> Unit) {
         NewGameDialog(
             initial = settings,
             canResume = savedGame != null &&
-                (firstLaunch || settings.mode == GameMode.OPENINGS || settings.mode == GameMode.EXERCISES),
+                (firstLaunch || settings.mode == GameMode.OPENINGS || settings.mode == GameMode.EXERCISES || onlineGame),
             onResume = { resumeSavedGame() },
+            onlineAvailable = relay != null,
             onStart = { chosen ->
                 if (chosen.mode == GameMode.OPENINGS) {
                     // Le mode Ouvertures demande d'abord de choisir une famille, puis une ouverture.
                     pendingOpenings = chosen
+                    newGameOpen = false
+                } else if (chosen.mode == GameMode.ONLINE) {
+                    // Le mode en ligne demande d'abord de créer une partie ou d'en rejoindre une.
+                    onlineSetupOpen = true
                     newGameOpen = false
                 } else if (chosen.mode == GameMode.EXERCISES) {
                     // Le mode Exercices demande d'abord de choisir un thème.
@@ -913,6 +1035,48 @@ fun ChessApp(onQuit: () -> Unit) {
             onOptions = { optionsPage = OptionsPage.MENU },
             onQuit = onQuit,
             cancellable = !firstLaunch,
+        )
+    }
+
+    if (onlineSetupOpen && relay != null) {
+        OnlineSetupDialog(
+            relay = relay,
+            resumable = remember { ticketStore.load() },
+            onEnter = { enterOnline(it) },
+            onBack = {
+                onlineSetupOpen = false
+                newGameOpen = true
+            },
+        )
+    }
+
+    onlineRoom?.let { room ->
+        if (!newGameOpen && !onlineSetupOpen && (room.state == null || room.state?.phase == OnlinePhase.WAITING)) {
+            OnlineWaitingDialog(
+                room,
+                onCancel = {
+                    if (room.state == null) {
+                        // Pas encore connecté : une partie à reprendre doit rester disponible.
+                        onlineRoom = null
+                        firstLaunch = true
+                        onlineSetupOpen = true
+                    } else {
+                        leaveOnline()
+                    }
+                },
+            )
+        }
+    }
+
+    onlineFailure?.let { failure ->
+        MessageDialog(
+            title = stringResource(R.string.online_title),
+            message = stringResource(failure.messageRes),
+            onOk = {
+                onlineFailure = null
+                firstLaunch = true
+                onlineSetupOpen = true
+            },
         )
     }
 
@@ -1028,10 +1192,10 @@ fun ChessApp(onQuit: () -> Unit) {
 
     if (resignOpen) {
         ResignDialog(
-            vsAi = aiGame,
+            singlePlayer = facingOpponent,
             humanSide = settings.humanSide,
             onResign = { loser ->
-                manualEnd = ManualEnd(EndReason.RESIGN, loser)
+                if (onlineGame) onlineRoom?.send(OnlineAction.RESIGN) else manualEnd = ManualEnd(EndReason.RESIGN, loser)
                 resignOpen = false
             },
             onCancel = { resignOpen = false },
@@ -1068,7 +1232,11 @@ fun ChessApp(onQuit: () -> Unit) {
         )
     }
 
-    if (gameOver) {
+    if (gameOver && onlineGame) {
+        onlineRoom?.let { room ->
+            if (!newGameOpen) OnlineEndDialog(room, position, status, onLeave = { leaveOnline() })
+        }
+    } else if (gameOver) {
         val end = manualEnd
         val (title, message) = if (end != null) {
             when (end.reason) {
@@ -1115,6 +1283,7 @@ fun NewGameDialog(
     initial: GameSettings,
     canResume: Boolean = false,
     onResume: () -> Unit = {},
+    onlineAvailable: Boolean = false,
     onStart: (GameSettings) -> Unit,
     onCancel: () -> Unit,
     onOptions: () -> Unit,
@@ -1163,6 +1332,12 @@ fun NewGameDialog(
                     else -> -1
                 },
             ) { mode = if (it == 0) GameMode.OPENINGS else GameMode.EXERCISES }
+            if (onlineAvailable) {
+                Spacer(Modifier.height(8.dp))
+                ChoiceRow(listOf(stringResource(R.string.mode_online)), if (mode == GameMode.ONLINE) 0 else -1) {
+                    mode = GameMode.ONLINE
+                }
+            }
             if (mode == GameMode.VS_AI) {
                 Spacer(Modifier.height(14.dp))
                 SectionLabel(stringResource(R.string.level))
@@ -1188,6 +1363,7 @@ fun NewGameDialog(
                     when (mode) {
                         GameMode.OPENINGS -> R.string.openings_start
                         GameMode.EXERCISES -> R.string.exercises_start
+                        GameMode.ONLINE -> R.string.online_start
                         else -> R.string.start
                     },
                 ),
@@ -1209,7 +1385,7 @@ fun NewGameDialog(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text,
         color = TextCream.copy(alpha = 0.7f),
@@ -1222,7 +1398,7 @@ private fun SectionLabel(text: String) {
 
 /** Une rangée de choix exclusifs ; [selectedIndex] hors de la rangée = aucun choix surligné. */
 @Composable
-private fun ChoiceRow(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+internal fun ChoiceRow(options: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1319,7 +1495,8 @@ fun ActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun MenuDialog(
     onResign: (() -> Unit)? = null,
-    onRestart: () -> Unit,
+    onOfferDraw: (() -> Unit)? = null,
+    onRestart: (() -> Unit)?,
     onNewGame: () -> Unit,
     onOptions: () -> Unit,
     onQuit: () -> Unit,
@@ -1335,9 +1512,15 @@ fun MenuDialog(
         ) {
             Text(stringResource(R.string.menu), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(16.dp))
-            DialogButton(stringResource(R.string.menu_restart), SelectGold, InkDark, onRestart, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
+            if (onRestart != null) {
+                DialogButton(stringResource(R.string.menu_restart), SelectGold, InkDark, onRestart, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+            }
             DialogButton(stringResource(R.string.menu_new_game), QuitBg, TextCream, onNewGame, Modifier.fillMaxWidth())
+            if (onOfferDraw != null) {
+                Spacer(Modifier.height(10.dp))
+                DialogButton(stringResource(R.string.menu_offer_draw), QuitBg, TextCream, onOfferDraw, Modifier.fillMaxWidth())
+            }
             if (onResign != null) {
                 Spacer(Modifier.height(10.dp))
                 DialogButton(stringResource(R.string.menu_resign), QuitBg, TextCream, onResign, Modifier.fillMaxWidth())
@@ -1359,19 +1542,24 @@ fun PlayerBar(
     status: Status,
     modifier: Modifier = Modifier,
     isAi: Boolean = false,
+    isRemote: Boolean = false,
     plain: Boolean = false,
     dimmed: Boolean = false,
     clockMs: Long? = null,
 ) {
     val sideName = stringResource(if (side == Side.WHITE) R.string.white else R.string.black)
-    val name = if (isAi) stringResource(R.string.name_ai, sideName) else sideName
+    val name = when {
+        isAi -> stringResource(R.string.name_ai, sideName)
+        isRemote -> stringResource(R.string.name_opponent, sideName)
+        else -> sideName
+    }
     val active = side == turn && !dimmed
     val text = when {
         plain -> name
         active && status == Status.CHECKMATE -> stringResource(R.string.bar_checkmate, name)
         active && status == Status.CHECK -> stringResource(R.string.bar_check, name)
         active && status.isDraw -> stringResource(R.string.bar_draw, name)
-        active && isAi -> stringResource(R.string.bar_thinking, name)
+        active && (isAi || isRemote) -> stringResource(R.string.bar_thinking, name)
         active -> stringResource(R.string.bar_your_turn, name)
         else -> name
     }
@@ -2032,7 +2220,7 @@ private fun ExerciseThemeDialog(onPick: (ExerciseTheme) -> Unit, onBack: () -> U
 
 /** Abandon : contre l'IA une simple confirmation, à deux joueurs on choisit qui abandonne. */
 @Composable
-private fun ResignDialog(vsAi: Boolean, humanSide: Side, onResign: (Side) -> Unit, onCancel: () -> Unit) {
+private fun ResignDialog(singlePlayer: Boolean, humanSide: Side, onResign: (Side) -> Unit, onCancel: () -> Unit) {
     Dialog(onDismissRequest = onCancel) {
         Column(
             modifier = Modifier
@@ -2043,7 +2231,7 @@ private fun ResignDialog(vsAi: Boolean, humanSide: Side, onResign: (Side) -> Uni
         ) {
             Text(stringResource(R.string.resign_title), color = TextCream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(6.dp))
-            if (vsAi) {
+            if (singlePlayer) {
                 Text(stringResource(R.string.resign_confirm_ai), color = TextCream, fontSize = 15.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 DialogButton(stringResource(R.string.menu_resign), SelectGold, InkDark, { onResign(humanSide) }, Modifier.fillMaxWidth())
@@ -2151,7 +2339,7 @@ private fun DonateDialog(onBack: () -> Unit) {
 }
 
 @Composable
-private fun DialogButton(
+internal fun DialogButton(
     label: String,
     bg: Color,
     fg: Color,

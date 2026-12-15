@@ -8,9 +8,10 @@ SimpleChess est une appli Android de jeu d'échecs (Kotlin + Jetpack Compose, un
 package `com.simplechess`). Licence GPL-3.0-or-later (Stockfish embarqué) : chaque fichier source
 commence par l'en-tête de licence, à reproduire dans tout nouveau fichier.
 
-Quatre modes (`GameMode`) : **2 joueurs** (même écran), **contre l'IA** (Stockfish, 4 niveaux,
+Cinq modes (`GameMode`) : **2 joueurs** (même écran), **contre l'IA** (Stockfish, 4 niveaux,
 conseils limités, pendule), **Ouvertures** (110 ouvertures par familles, mode « coup suivant » ou
-« Me tester »), **Exercices** (~775 positions par thème : mats, tactiques, finales).
+« Me tester »), **Exercices** (~775 positions par thème : mats, tactiques, finales), **En ligne**
+(partie privée par code d'invitation, via le relais de `server/`).
 
 Les commentaires, noms de tests et messages d'assertion sont **en français** : suivre cette
 convention. Les README existent en anglais et en français (`README.md`, `README.fr.md`).
@@ -25,7 +26,7 @@ convention. Les README existent en anglais et en français (`README.md`, `README
 Pile : AGP 8.7.3, Kotlin 2.3.10, Compose BOM 2024.10.01, JVM 17, minSdk 26, targetSdk 35,
 compileSdk 36 (imposé par la lib Stockfish ; `android.suppressUnsupportedCompileSdk=36` masque
 l'avertissement AGP). Dépendance IA : `fr.axl-lvy:stockfish-multiplatform-lite` (réseau NNUE léger).
-Tests : JUnit 4 seulement, aucune dépendance Android instrumentée.
+Réseau : OkHttp, pour le mode en ligne seulement. Tests : JUnit 4 et `org.json`, aucune dépendance Android instrumentée.
 
 ## Architecture (`app/src/main/java/com/simplechess/`)
 
@@ -39,6 +40,9 @@ Tests : JUnit 4 seulement, aucune dépendance Android instrumentée.
 | `ExerciseProgress.kt`, `OpeningProgress.kt` | Progression par thème/famille (SharedPreferences, clé `next_<NOM_ENUM>`). |
 | `GameSave.kt` | `SavedGame` (encode/decode en chaîne) + `GameSaveStore` : reprise de partie 2 joueurs / IA. |
 | `TimeControl.kt`, `GameEnd.kt` | Cadences, `formatClock`, `hasMatingMaterial` ; raisons de fin (`EndReason`, abandon/temps). |
+| `OnlineProtocol.kt` | Mode en ligne, sans réseau : lecture/écriture des messages du relais, `syncOnline` (recalage de la partie locale sur l'état reçu). |
+| `OnlineRoom.kt` | `RelayClient` (OkHttp), `OnlineRoom` (connexion, reconnexion, envoi), `OnlineTicketStore` (code + jeton pour reprendre). |
+| `OnlineUi.kt` | Dialogues et bandeau du mode en ligne. |
 | `PieceShapes.kt` | Pièces dessinées en vectoriel (`Path` sur grille 100×100, `drawPiece`), pas d'images. |
 | `MainActivity.kt` (~2200 lignes) | Toute l'UI Compose : `ChessApp` (état global en `remember`), `Board`, dialogues, panneaux Ouvertures/Exercices. |
 
@@ -67,7 +71,7 @@ Tests : JUnit 4 seulement, aucune dépendance Android instrumentée.
 
 ### Internationalisation
 
-Trois fichiers de ressources à tenir **synchronisés** (259 chaînes chacun) : `res/values/` (anglais, défaut), `res/values-fr/`, `res/values-es/`. Toute nouvelle chaîne (nom d'ouverture, thème, dialogue…) doit être ajoutée aux trois. Pas de texte en dur dans l'UI.
+Trois fichiers de ressources à tenir **synchronisés** (296 chaînes chacun) : `res/values/` (anglais, défaut), `res/values-fr/`, `res/values-es/`. Toute nouvelle chaîne (nom d'ouverture, thème, dialogue…) doit être ajoutée aux trois. Pas de texte en dur dans l'UI.
 
 ### Persistance
 
@@ -75,11 +79,13 @@ SharedPreferences uniquement : partie en cours (`GameSaveStore`), progression ex
 
 ## Relais du mode en ligne (`server/`)
 
-Worker Cloudflare en TypeScript (un Durable Object par partie), indépendant du build Gradle. Protocole, commandes et règles côté application : `server/README.md`, à tenir à jour avec le code. Dans `server/` : `npm test` et `npm run typecheck` après toute modification. `src/game.ts` contient la logique pure (l'heure `now` est toujours passée en paramètre), `src/index.ts` le réseau, le stockage et les alarmes. Le relais ne connaît pas les règles des échecs : ne pas y dupliquer `ChessEngine`. Le client Android n'existe pas encore. Les applications installées parlent `/v1/` : ne pas en casser le format.
+Worker Cloudflare en TypeScript (un Durable Object par partie), indépendant du build Gradle. Protocole, commandes et règles côté application : `server/README.md`, à tenir à jour avec le code. Dans `server/` : `npm test` et `npm run typecheck` après toute modification. `src/game.ts` contient la logique pure (l'heure `now` est toujours passée en paramètre), `src/index.ts` le réseau, le stockage et les alarmes. Le relais ne connaît pas les règles des échecs : ne pas y dupliquer `ChessEngine`. Les applications installées parlent `/v1/` : ne pas en casser le format.
+
+Côté Android : le coup du joueur s'affiche tout de suite, puis `syncOnline` recale `history` sur chaque état reçu ; un coup joué hors connexion est renvoyé après la reconnexion. La connexion vit dans un `LaunchedEffect` de `ChessApp`, coupée en arrière-plan. La pendule en ligne est celle du relais, seulement affichée. Adresse du relais : `simplechess.relayUrl` (release) et `simplechess.relayUrl.debug` dans `gradle.properties` ; vide = mode masqué. Le http n'est autorisé qu'en debug (`src/debug/AndroidManifest.xml`). OkHttp est bloqué en 5.4.0 tant que `compileSdk` vaut 36.
 
 ## Tests (`app/src/test/java/com/simplechess/`)
 
-`ChessEngineTest` (règles, perft-like, roque, prise en passant, promotion, statuts), `GameHistoryTest` (répétition, 50 coups), `ExercisesTest`, `ExerciseProgressTest`, `OpeningFamiliesTest`, `GameSaveTest`, `TimeControlTest`, `StockfishPlayerTest` (FEN et `findMove` uniquement ; pas de lancement du moteur natif en JVM). Les tests utilisent `org.junit` et `assertEquals(message, attendu, réel)` avec messages en français citant le FEN fautif.
+`ChessEngineTest` (règles, perft-like, roque, prise en passant, promotion, statuts), `GameHistoryTest` (répétition, 50 coups), `ExercisesTest`, `ExerciseProgressTest`, `OpeningFamiliesTest`, `GameSaveTest`, `TimeControlTest`, `OnlineProtocolTest` (messages du relais, recalage), `StockfishPlayerTest` (FEN et `findMove` uniquement ; pas de lancement du moteur natif en JVM). Les tests utilisent `org.junit` et `assertEquals(message, attendu, réel)` avec messages en français citant le FEN fautif.
 
 ## Notes dépôt
 

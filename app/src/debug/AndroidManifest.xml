@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Builds debug : le relais local est en http. Les builds release restent limités à https. -->
+    <application android:usesCleartextTraffic="true" />
+
+</manifest>

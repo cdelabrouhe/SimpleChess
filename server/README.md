@@ -20,6 +20,28 @@ Node.js 22.19 ou plus récent. Aucun compte Cloudflare n'est nécessaire, sauf p
 | `npm run dev -- --ip 0.0.0.0` | Idem, accessible à un téléphone du même réseau |
 | `npm run deploy` | Met en ligne (après `npx wrangler login`) |
 
+L'application lit l'adresse du relais dans `gradle.properties` : `simplechess.relayUrl` pour les
+builds release (en `https://`, obligatoire) et `simplechess.relayUrl.debug` pour les builds debug. Pour
+un téléphone du même réseau :
+`./gradlew installDebug -Psimplechess.relayUrl.debug=http://<adresse du PC>:8787`.
+
+## Mettre en ligne
+
+À faire une fois, avec un compte Cloudflare :
+
+1. Dans `server/` : `npm install`, puis `npx wrangler login` (ouvre le navigateur).
+2. `npm run deploy` : affiche l'adresse `https://…` du relais.
+3. Dans `gradle.properties`, à la racine du projet, mettre cette adresse, sans barre finale, à la
+   ligne `simplechess.relayUrl=`. Tant qu'elle est vide, le mode « En ligne » est masqué en release.
+4. Construire l'application en release, la signer et l'installer sur deux téléphones, dont un en 4G/5G, puis
+   jouer une partie : code d'invitation, coupure du réseau, reprise, revanche.
+
+Pour essayer le relais en ligne avec un build debug :
+`./gradlew installDebug -Psimplechess.relayUrl.debug=https://<adresse du relais>`.
+
+Après une modification du relais, relancer `npm test` puis `npm run deploy` suffit : l'adresse ne
+change pas.
+
 ## Organisation
 
 - `src/game.ts` : logique d'une partie (places, coups, pendule, fins), sans dépendance à Cloudflare.

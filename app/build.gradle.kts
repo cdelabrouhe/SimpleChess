@@ -6,6 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Adresse du relais du mode en ligne (voir server/README.md et gradle.properties).
+val relayUrl = providers.gradleProperty("simplechess.relayUrl").getOrElse("")
+val relayUrlDebug = providers.gradleProperty("simplechess.relayUrl.debug").getOrElse(relayUrl)
+
 android {
     namespace = "com.simplechess"
     // 36 : la bibliothèque Stockfish est compilée avec ce niveau d'API.
@@ -20,8 +24,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "RELAY_URL", "\"$relayUrlDebug\"")
+        }
         release {
             isMinifyEnabled = false
+            buildConfigField("String", "RELAY_URL", "\"$relayUrl\"")
         }
     }
 
@@ -31,6 +39,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -52,5 +61,11 @@ dependencies {
     // "fr.axl-lvy:stockfish-multiplatform:0.1.0" (APK nettement plus gros).
     implementation("fr.axl-lvy:stockfish-multiplatform-lite:0.1.0")
 
+    // Mode en ligne : connexion WebSocket au relais (licence Apache 2.0, compatible GPLv3).
+    // Les versions suivantes exigent un compileSdk plus récent que 36.
+    implementation("com.squareup.okhttp3:okhttp:5.4.0")
+
     testImplementation("junit:junit:4.13.2")
+    // Le org.json d'android.jar n'est qu'une coquille vide dans les tests JVM.
+    testImplementation("org.json:json:20251224")
 }
