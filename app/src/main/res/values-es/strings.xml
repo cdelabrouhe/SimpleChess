@@ -50,6 +50,8 @@
     <string name="stalemate_message">Tablas: no hay ningún movimiento posible.</string>
     <string name="draw_title">Tablas</string>
     <string name="insufficient_message">No queda material suficiente para dar mate.</string>
+    <string name="threefold_message">La misma posición se ha repetido tres veces.</string>
+    <string name="fifty_moves_message">50 movimientos de cada bando sin capturas ni movimientos de peón.</string>
 
     <string name="ai_unavailable_title">IA no disponible</string>
     <string name="ai_unavailable_message">Stockfish no pudo jugar (%1$s). La partida continúa con dos jugadores.</string>
@@ -58,7 +60,7 @@
     <string name="options_sources">Código fuente</string>
     <string name="options_donate">Donar</string>
     <string name="rules_title">Reglas del juego</string>
-    <string name="rules_text">Objetivo: dar jaque mate al rey rival, es decir, atacarlo de forma que ningún movimiento pueda salvarlo.\n\nMovimientos:\n• Rey: una casilla en cualquier dirección.\n• Dama: tantas casillas como se quiera en línea recta o en diagonal.\n• Torre: tantas casillas como se quiera en horizontal o en vertical.\n• Alfil: tantas casillas como se quiera en diagonal.\n• Caballo: movimiento en «L» (dos casillas y una), y puede saltar sobre otras piezas.\n• Peón: avanza una casilla (dos desde su casilla inicial) y captura en diagonal una casilla hacia delante. Al llegar a la última fila se promociona a dama, torre, alfil o caballo.\n\nMovimientos especiales: el enroque (rey y torre, si ninguno se ha movido, las casillas intermedias están libres y el rey no pasa por una casilla atacada) y la captura al paso.\n\nLas blancas juegan primero. Un rey en jaque debe escapar de la amenaza de inmediato. La partida termina en tablas por rey ahogado (ningún movimiento legal sin estar en jaque) o cuando no queda material suficiente para dar mate.</string>
+    <string name="rules_text">Objetivo: dar jaque mate al rey rival, es decir, atacarlo de forma que ningún movimiento pueda salvarlo.\n\nMovimientos:\n• Rey: una casilla en cualquier dirección.\n• Dama: tantas casillas como se quiera en línea recta o en diagonal.\n• Torre: tantas casillas como se quiera en horizontal o en vertical.\n• Alfil: tantas casillas como se quiera en diagonal.\n• Caballo: movimiento en «L» (dos casillas y una), y puede saltar sobre otras piezas.\n• Peón: avanza una casilla (dos desde su casilla inicial) y captura en diagonal una casilla hacia delante. Al llegar a la última fila se promociona a dama, torre, alfil o caballo.\n\nMovimientos especiales: el enroque (rey y torre, si ninguno se ha movido, las casillas intermedias están libres y el rey no pasa por una casilla atacada) y la captura al paso.\n\nLas blancas juegan primero. Un rey en jaque debe escapar de la amenaza de inmediato. La partida termina en tablas por rey ahogado (ningún movimiento legal sin estar en jaque), cuando no queda material suficiente para dar mate, cuando la misma posición se repite tres veces o tras 50 movimientos de cada bando sin capturas ni movimientos de peón.</string>
     <string name="donate_text">SimpleChess es gratuito y de código abierto. Si te gusta, puedes apoyar su desarrollo en Ko-fi.</string>
     <string name="donate_open">Abrir la página de Ko-fi</string>
     <string name="mode_openings">Aperturas</string>

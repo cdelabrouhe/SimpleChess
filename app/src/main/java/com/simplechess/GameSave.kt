@@ -25,7 +25,8 @@ import android.content.Context
 /**
  * Partie à deux joueurs ou contre l'IA mise de côté pour être reprise au prochain lancement.
  * [fen] est la position courante, [startFen] la position de départ si elle n'est pas la position
- * initiale (partie contre l'IA lancée depuis une ouverture), [whiteMs] / [blackMs] le temps restant.
+ * initiale (partie contre l'IA lancée depuis une ouverture), [moves] les coups joués en notation UCI
+ * (pour les nulles par répétition et des 50 coups), [whiteMs] / [blackMs] le temps restant.
  */
 data class SavedGame(
     val mode: GameMode,
@@ -37,7 +38,18 @@ data class SavedGame(
     val whiteMs: Long,
     val blackMs: Long,
     val adviceLeft: Int,
+    val moves: List<String> = emptyList(),
 ) {
+    /**
+     * Rejoue la partie. Si les coups manquent (sauvegarde d'une ancienne version) ou ne mènent pas à
+     * [fen], on repart de [fen] sans les coups passés.
+     */
+    fun restoreHistory(): GameHistory {
+        val start = startFen?.let { positionFromFen(it) } ?: Position.initial()
+        return GameHistory.replay(start, moves)?.takeIf { it.position.toFen() == fen }
+            ?: GameHistory(positionFromFen(fen))
+    }
+
     /** Texte stocké dans les préférences : une ligne « clé=valeur » par champ. */
     fun encode(): String = buildString {
         append("mode=").append(mode.name).append('\n')
@@ -49,6 +61,7 @@ data class SavedGame(
         append("white=").append(whiteMs).append('\n')
         append("black=").append(blackMs).append('\n')
         append("advice=").append(adviceLeft).append('\n')
+        if (moves.isNotEmpty()) append("moves=").append(moves.joinToString(" ")).append('\n')
     }
 
     companion object {
@@ -75,6 +88,7 @@ data class SavedGame(
                     whiteMs = map.getValue("white").toLong(),
                     blackMs = map.getValue("black").toLong(),
                     adviceLeft = map.getValue("advice").toInt(),
+                    moves = map["moves"].orEmpty().split(' ').filter { it.isNotEmpty() },
                 )
             } catch (e: Exception) {
                 null

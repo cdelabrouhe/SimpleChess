@@ -106,6 +106,14 @@ class StockfishPlayerTest {
     }
 
     @Test
+    fun toUciIsTheInverseOfFindMove() {
+        val start = Position.initial()
+        assertEquals("e2e4", start.findMove("e2e4")?.toUci())
+        val pos = fromFen("8/P6k/8/8/8/8/8/4K3 w - - 0 1")
+        for (uci in listOf("a7a8q", "a7a8r", "a7a8b", "a7a8n")) assertEquals(uci, pos.findMove(uci)?.toUci())
+    }
+
+    @Test
     fun squareNames() {
         assertEquals("a8", squareName(0))
         assertEquals("h1", squareName(63))

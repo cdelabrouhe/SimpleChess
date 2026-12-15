@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -160,7 +161,9 @@ fun ChessApp(onQuit: () -> Unit) {
     val exerciseProgress = remember { ExerciseProgress(context) }
     val openingProgress = remember { OpeningProgress(context) }
     var settings by remember { mutableStateOf(GameSettings()) }
-    var position by remember { mutableStateOf(Position.initial()) }
+    // Coups joués depuis la position de départ ; la position affichée en découle.
+    var history by remember { mutableStateOf(GameHistory(Position.initial())) }
+    val position by remember { derivedStateOf { history.position } }
     var selected by remember { mutableIntStateOf(-1) }
     var pendingPromotion by remember { mutableStateOf<List<Move>?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -224,15 +227,9 @@ fun ChessApp(onQuit: () -> Unit) {
     val exerciseMode = settings.mode == GameMode.EXERCISES
     val exercise = exerciseList.getOrNull(exerciseIndex)
 
-    val status = remember(position) { position.status() }
+    val status = remember(history) { history.status() }
     // Mode Exercices : un mat est la solution, pas la fin d'une partie (pas de boîte de fin).
-    val gameOver = manualEnd != null || (
-        !exerciseMode && (
-            status == Status.CHECKMATE ||
-                status == Status.STALEMATE ||
-                status == Status.INSUFFICIENT_MATERIAL
-            )
-        )
+    val gameOver = manualEnd != null || (!exerciseMode && status.isOver)
     val legal = remember(position, selected) {
         if (selected >= 0) position.legalMovesFrom(selected) else emptyList()
     }
@@ -247,9 +244,11 @@ fun ChessApp(onQuit: () -> Unit) {
 
     // Recommence la partie, ou l'exercice en cours dans le mode Exercices.
     fun restart() {
-        position = exerciseList.getOrNull(exerciseIndex)?.let { positionFromFen(it.fen) }
-            ?: customStart
-            ?: Position.initial()
+        history = GameHistory(
+            exerciseList.getOrNull(exerciseIndex)?.let { positionFromFen(it.fen) }
+                ?: customStart
+                ?: Position.initial(),
+        )
         selected = -1
         pendingPromotion = null
         aiMoveHint = null
@@ -276,10 +275,7 @@ fun ChessApp(onQuit: () -> Unit) {
     fun persistGame() {
         val mode = settings.mode
         if (firstLaunch || (mode != GameMode.TWO_PLAYERS && mode != GameMode.VS_AI)) return
-        val ended = manualEnd != null || position.status().let {
-            it == Status.CHECKMATE || it == Status.STALEMATE || it == Status.INSUFFICIENT_MATERIAL
-        }
-        if (ended) {
+        if (manualEnd != null || history.status().isOver) {
             gameSaveStore.clear()
             savedGame = null
             return
@@ -294,6 +290,7 @@ fun ChessApp(onQuit: () -> Unit) {
             whiteMs = whiteMs,
             blackMs = blackMs,
             adviceLeft = adviceLeft,
+            moves = history.moves.map { it.toUci() },
         )
         gameSaveStore.save(game)
         savedGame = game
@@ -301,13 +298,13 @@ fun ChessApp(onQuit: () -> Unit) {
 
     fun resumeSavedGame() {
         val game = savedGame ?: return
-        val restored = runCatching { positionFromFen(game.fen) }.getOrNull() ?: return
+        val restored = runCatching { game.restoreHistory() }.getOrNull() ?: return
         settings = GameSettings(game.mode, game.humanSide, game.level, game.timeControl)
         currentOpening = null
         openingTest = false
         exerciseList = emptyList()
         customStart = game.startFen?.let { runCatching { positionFromFen(it) }.getOrNull() }
-        position = restored
+        history = restored
         selected = -1
         pendingPromotion = null
         aiMoveHint = null
@@ -395,7 +392,7 @@ fun ChessApp(onQuit: () -> Unit) {
                 testState = OpeningTestState.WRONG
                 return
             }
-            position = after
+            history = history.play(move)
             aiMoveHint = null
             openingStep += 1
             if (openingStep >= opening.moves.size) {
@@ -418,7 +415,7 @@ fun ChessApp(onQuit: () -> Unit) {
                 exerciseState = ExerciseState.WRONG
                 return
             }
-            position = after
+            history = history.play(move)
             aiMoveHint = null
             exerciseStep += 1
             if (mate || exerciseStep >= (exercise?.moves?.size ?: 0)) {
@@ -430,7 +427,7 @@ fun ChessApp(onQuit: () -> Unit) {
             return
         }
         addIncrement(current.turn)
-        position = after
+        history = history.play(move)
         aiMoveHint = null
     }
 
@@ -439,7 +436,7 @@ fun ChessApp(onQuit: () -> Unit) {
         val opening = currentOpening ?: return
         if (openingStep >= opening.moves.size) return
         val move = position.findMove(opening.moves[openingStep]) ?: return
-        position = position.applyMove(move)
+        history = history.play(move)
         selected = -1
         aiMoveHint = move
         openingStep += 1
@@ -456,7 +453,7 @@ fun ChessApp(onQuit: () -> Unit) {
         }
         val current = position
         val liveAiTurn = mode == GameMode.VS_AI && current.turn == settings.aiSide &&
-            current.status().let { it != Status.CHECKMATE && it != Status.STALEMATE && it != Status.INSUFFICIENT_MATERIAL }
+            !history.status().isOver
         if (liveAiTurn || pendingPromotion != null) return
         // Mode Exercices : pas de jeu pendant la réponse de l'adversaire ni une fois résolu.
         if (mode == GameMode.EXERCISES) {
@@ -464,11 +461,7 @@ fun ChessApp(onQuit: () -> Unit) {
                 exerciseState == ExerciseState.WRONG
             ) return
         }
-        val currentStatus = current.status()
-        if (currentStatus == Status.CHECKMATE ||
-            currentStatus == Status.STALEMATE ||
-            currentStatus == Status.INSUFFICIENT_MATERIAL
-        ) return
+        if (history.status().isOver) return
 
         val from = selected
         val moves = if (from >= 0) current.legalMovesFrom(from).filter { it.to == sq } else emptyList()
@@ -485,18 +478,18 @@ fun ChessApp(onQuit: () -> Unit) {
     // Tour de l'IA : Stockfish calcule hors du thread principal. Le calcul n'est jamais annulé en
     // plein milieu (NonCancellable) pour ne pas laisser de réponse périmée dans le moteur ; si la
     // partie a changé entre-temps, le résultat est simplement ignoré.
-    LaunchedEffect(position, settings) {
+    LaunchedEffect(history, settings) {
         if (!aiTurn) return@LaunchedEffect
-        val snapshot = position
+        val snapshot = history
         val level = settings.level
         try {
             val move = withContext(NonCancellable + Dispatchers.Default) {
                 StockfishPlayer.bestMove(snapshot, level)
             }
-            if (position !== snapshot || manualEnd != null) return@LaunchedEffect
+            if (history !== snapshot || manualEnd != null) return@LaunchedEffect
             if (move == null) error("AI move not found")
-            addIncrement(snapshot.turn)
-            position = snapshot.applyMove(move)
+            addIncrement(snapshot.position.turn)
+            history = snapshot.play(move)
             selected = -1
             aiMoveHint = move
         } catch (e: CancellationException) {
@@ -533,7 +526,7 @@ fun ChessApp(onQuit: () -> Unit) {
     }
 
     // Sauvegarde de la partie à chaque changement, et quand l'application passe à l'arrière-plan.
-    LaunchedEffect(position, settings, manualEnd, firstLaunch) {
+    LaunchedEffect(history, settings, manualEnd, firstLaunch) {
         persistGame()
     }
     val lifecycle = (context as? ComponentActivity)?.lifecycle
@@ -553,17 +546,17 @@ fun ChessApp(onQuit: () -> Unit) {
     }
 
     // Conseil : le coup suggéré disparaît dès que la position change.
-    LaunchedEffect(position) {
+    LaunchedEffect(history) {
         adviceMove = null
     }
     LaunchedEffect(adviceRequest) {
         if (adviceRequest == 0) return@LaunchedEffect
-        val snapshot = position
+        val snapshot = history
         try {
             val move = withContext(NonCancellable + Dispatchers.Default) {
                 StockfishPlayer.bestMove(snapshot, AiLevel.MASTER)
             }
-            if (position === snapshot && move != null) {
+            if (history === snapshot && move != null) {
                 adviceMove = move
                 adviceLeft -= 1
             }
@@ -588,7 +581,7 @@ fun ChessApp(onQuit: () -> Unit) {
         }
         delay(EXERCISE_REPLY_DELAY_MS)
         val move = position.findMove(opening.moves[openingStep]) ?: return@LaunchedEffect
-        position = position.applyMove(move)
+        history = history.play(move)
         selected = -1
         aiMoveHint = move
         openingStep += 1
@@ -615,7 +608,7 @@ fun ChessApp(onQuit: () -> Unit) {
         val reply = current.moves.getOrNull(exerciseStep) ?: return@LaunchedEffect
         delay(EXERCISE_REPLY_DELAY_MS)
         val move = position.findMove(reply) ?: return@LaunchedEffect
-        position = position.applyMove(move)
+        history = history.play(move)
         selected = -1
         aiMoveHint = move
         exerciseStep += 1
@@ -1103,6 +1096,8 @@ fun ChessApp(onQuit: () -> Unit) {
                 }
             }
             Status.STALEMATE -> stringResource(R.string.stalemate_title) to stringResource(R.string.stalemate_message)
+            Status.THREEFOLD_REPETITION -> stringResource(R.string.draw_title) to stringResource(R.string.threefold_message)
+            Status.FIFTY_MOVES -> stringResource(R.string.draw_title) to stringResource(R.string.fifty_moves_message)
             else -> stringResource(R.string.draw_title) to stringResource(R.string.insufficient_message)
         }
         EndDialog(
@@ -1375,8 +1370,7 @@ fun PlayerBar(
         plain -> name
         active && status == Status.CHECKMATE -> stringResource(R.string.bar_checkmate, name)
         active && status == Status.CHECK -> stringResource(R.string.bar_check, name)
-        active && (status == Status.STALEMATE || status == Status.INSUFFICIENT_MATERIAL) ->
-            stringResource(R.string.bar_draw, name)
+        active && status.isDraw -> stringResource(R.string.bar_draw, name)
         active && isAi -> stringResource(R.string.bar_thinking, name)
         active -> stringResource(R.string.bar_your_turn, name)
         else -> name

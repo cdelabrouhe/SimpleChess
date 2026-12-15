@@ -58,8 +58,7 @@ private fun squareIndex(file: Char, rank: Char): Int {
 
 /**
  * Position au format FEN. Le compteur de demi-coups et le numéro de coup ne sont pas suivis par
- * [Position] : ils valent "0 1" (la règle des 50 coups et les répétitions ne sont donc pas connues
- * du moteur).
+ * [Position] : ils valent "0 1" (voir [GameHistory] pour les répétitions et la règle des 50 coups).
  */
 fun Position.toFen(): String {
     val sb = StringBuilder()
@@ -119,19 +118,28 @@ fun Position.findMove(uci: String): Move? {
     return legalMovesFrom(from).firstOrNull { it.to == to && it.promotion == promotion }
 }
 
+/** Coup en notation UCI ("e2e4", "e7e8q"), l'inverse de [findMove]. */
+fun Move.toUci(): String = squareName(from) + squareName(to) + when (promotion) {
+    null -> ""
+    Kind.KNIGHT -> "n"
+    else -> promotion.name.take(1).lowercase()
+}
+
 /** Joueur contrôlé par Stockfish (moteur embarqué dans l'appli, aucun accès réseau). */
 object StockfishPlayer {
 
     /**
-     * Calcule le coup de l'IA pour [position]. À appeler depuis une coroutine : la recherche
-     * dure au plus [AiLevel.moveTimeMs]. Renvoie `null` s'il n'y a aucun coup à jouer.
+     * Calcule le coup de l'IA pour la position courante de [history]. Le moteur reçoit tous les coups
+     * joués, pour tenir compte des répétitions et de la règle des 50 coups. À appeler depuis une
+     * coroutine : la recherche dure au plus [AiLevel.moveTimeMs]. Renvoie `null` s'il n'y a aucun
+     * coup à jouer.
      */
-    suspend fun bestMove(position: Position, level: AiLevel): Move? {
+    suspend fun bestMove(history: GameHistory, level: AiLevel): Move? {
         val engine = getStockfish()
         engine.setOption("UCI_LimitStrength", (level.elo != null).toString())
         level.elo?.let { engine.setOption("UCI_Elo", it.toString()) }
-        engine.setPosition(fen = position.toFen())
+        engine.setPosition(history.start.toFen(), history.moves.map { it.toUci() })
         val result = engine.search(moveTime = level.moveTimeMs)
-        return position.findMove(result.bestMove)
+        return history.position.findMove(result.bestMove)
     }
 }

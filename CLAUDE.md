@@ -32,7 +32,8 @@ Tests : JUnit 4 seulement, aucune dépendance Android instrumentée.
 | Fichier | Rôle |
 |---|---|
 | `ChessEngine.kt` | Règles pures (sans dépendance Android) : `Position` immuable, `Move`, `Status`. `applyMove` renvoie une nouvelle `Position`. |
-| `StockfishPlayer.kt` | `AiLevel`, conversion FEN (`toFen`, `findMove(uci)`, `squareName`), `StockfishPlayer.bestMove` (suspend). |
+| `GameHistory.kt` | Partie en cours immuable (départ, coups, position) : `play`, `replay`, `status()` avec nulles par répétition et des 50 coups. |
+| `StockfishPlayer.kt` | `AiLevel`, conversion FEN (`toFen`, `findMove(uci)`, `toUci`, `squareName`), `StockfishPlayer.bestMove` (suspend). |
 | `Exercises.kt` | `ExerciseTheme`, `ExerciseState`, `Exercise`, `positionFromFen`, liste `EXERCISES` (données). |
 | `Openings.kt` | `Opening`, `OpeningFamily`, `OpeningTestState`, liste `OPENINGS` (données), pagination (`OPENINGS_PER_PAGE`). |
 | `ExerciseProgress.kt`, `OpeningProgress.kt` | Progression par thème/famille (SharedPreferences, clé `next_<NOM_ENUM>`). |
@@ -46,7 +47,7 @@ Tests : JUnit 4 seulement, aucune dépendance Android instrumentée.
 - **Plateau** : `Array<Piece?>(64)`, index `0 = a8`, `63 = h1` (`rang = 8 - sq/8`, `colonne = 'a' + sq%8`).
 - **Roque** : masque de bits `K=1, Q=2, k=4, q=8` ; `enPassant` = index de case ou `-1`.
 - **Coups UCI** (`"e2e4"`, `"e7e8q"`) pour les ouvertures et les solutions d'exercices ; convertir via `Position.findMove(uci)`, qui renvoie `null` si illégal.
-- **Pas de gestion de nulle par répétition ni règle des 50 coups** dans `Status` (seulement mat, pat, matériel insuffisant) — vérifier avant de supposer le contraire.
+- **Nulles** : `Position.status()` ne connaît que mat, pat et matériel insuffisant ; la triple répétition et les 50 coups (prononcées d'office) viennent de `GameHistory.status()`. Dans `ChessApp`, l'état est `history` ; `position` en est dérivée : jouer un coup = `history = history.play(move)`.
 - `MainActivity.kt` concentre l'état d'écran (gros `ChessApp` avec beaucoup de `mutableStateOf`) : lire les variables d'état en tête de `ChessApp` avant de modifier un mode. Activité verrouillée en portrait, `configChanges` large (pas de recréation).
 - Stockfish est lancé hors UI thread via coroutine ; `UCI_LimitStrength`/`UCI_Elo` selon `AiLevel` (`elo == null` = pleine force).
 
@@ -66,7 +67,7 @@ Tests : JUnit 4 seulement, aucune dépendance Android instrumentée.
 
 ### Internationalisation
 
-Trois fichiers de ressources à tenir **synchronisés** (257 chaînes chacun) : `res/values/` (anglais, défaut), `res/values-fr/`, `res/values-es/`. Toute nouvelle chaîne (nom d'ouverture, thème, dialogue…) doit être ajoutée aux trois. Pas de texte en dur dans l'UI.
+Trois fichiers de ressources à tenir **synchronisés** (259 chaînes chacun) : `res/values/` (anglais, défaut), `res/values-fr/`, `res/values-es/`. Toute nouvelle chaîne (nom d'ouverture, thème, dialogue…) doit être ajoutée aux trois. Pas de texte en dur dans l'UI.
 
 ### Persistance
 
@@ -74,7 +75,7 @@ SharedPreferences uniquement : partie en cours (`GameSaveStore`), progression ex
 
 ## Tests (`app/src/test/java/com/simplechess/`)
 
-`ChessEngineTest` (règles, perft-like, roque, prise en passant, promotion, statuts), `ExercisesTest`, `ExerciseProgressTest`, `OpeningFamiliesTest`, `GameSaveTest`, `TimeControlTest`, `StockfishPlayerTest` (FEN et `findMove` uniquement ; pas de lancement du moteur natif en JVM). Les tests utilisent `org.junit` et `assertEquals(message, attendu, réel)` avec messages en français citant le FEN fautif.
+`ChessEngineTest` (règles, perft-like, roque, prise en passant, promotion, statuts), `GameHistoryTest` (répétition, 50 coups), `ExercisesTest`, `ExerciseProgressTest`, `OpeningFamiliesTest`, `GameSaveTest`, `TimeControlTest`, `StockfishPlayerTest` (FEN et `findMove` uniquement ; pas de lancement du moteur natif en JVM). Les tests utilisent `org.junit` et `assertEquals(message, attendu, réel)` avec messages en français citant le FEN fautif.
 
 ## Notes dépôt
 

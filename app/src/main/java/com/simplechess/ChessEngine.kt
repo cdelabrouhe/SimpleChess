@@ -35,7 +35,18 @@ data class Piece(val kind: Kind, val side: Side)
 /** Cases numérotées de 0 (a8, en haut à gauche) à 63 (h1, en bas à droite). */
 data class Move(val from: Int, val to: Int, val promotion: Kind? = null)
 
-enum class Status { ONGOING, CHECK, CHECKMATE, STALEMATE, INSUFFICIENT_MATERIAL }
+enum class Status {
+    ONGOING, CHECK, CHECKMATE, STALEMATE, INSUFFICIENT_MATERIAL,
+
+    /** Nulles qui dépendent des coups passés : renvoyées par [GameHistory.status] seulement. */
+    THREEFOLD_REPETITION, FIFTY_MOVES;
+
+    val isDraw: Boolean
+        get() = this == STALEMATE || this == INSUFFICIENT_MATERIAL || this == THREEFOLD_REPETITION || this == FIFTY_MOVES
+
+    /** La partie est finie : mat ou nulle. */
+    val isOver: Boolean get() = this == CHECKMATE || isDraw
+}
 
 /**
  * Position immuable : toute action renvoie une nouvelle position.
@@ -285,6 +296,7 @@ class Position(
         return minors <= 1
     }
 
+    /** État de la position seule ; pour une partie, voir [GameHistory.status]. */
     fun status(): Status {
         val check = inCheck(turn)
         if (!hasAnyLegalMove()) return if (check) Status.CHECKMATE else Status.STALEMATE

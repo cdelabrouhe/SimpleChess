@@ -49,6 +49,29 @@ class GameSaveTest {
     }
 
     @Test
+    fun roundTripWithMoves() {
+        val game = sample.copy(moves = listOf("e2e4"))
+        assertEquals(game, SavedGame.decode(game.encode()))
+    }
+
+    @Test
+    fun movesAreReplayed() {
+        val history = sample.copy(moves = listOf("e2e4")).restoreHistory()
+        assertEquals(sample.fen, history.position.toFen())
+        assertEquals("coups rejoués", listOf("e2e4"), history.moves.map { it.toUci() })
+    }
+
+    @Test
+    fun missingOrWrongMovesFallBackToFen() {
+        // Sans coups (sauvegarde d'une ancienne version), coup illégal, coups qui mènent ailleurs.
+        for (moves in listOf(emptyList(), listOf("e2e5"), listOf("d2d4"))) {
+            val history = sample.copy(moves = moves).restoreHistory()
+            assertEquals("position reprise avec $moves", sample.fen, history.position.toFen())
+            assertEquals("aucun coup passé avec $moves", 0, history.moves.size)
+        }
+    }
+
+    @Test
     fun invalidContentIsIgnored() {
         assertNull(SavedGame.decode(null))
         assertNull(SavedGame.decode(""))
