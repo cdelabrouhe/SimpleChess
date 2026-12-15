@@ -310,7 +310,7 @@ val EXERCISES: List<Exercise> = listOf(
     Exercise(ExerciseTheme.MATE_IN_3, "8/8/2p5/7p/5K2/4Q3/Bk6/8 w - - 0 1", "e3b3 b2c1 f4e3 c6c5 b3b1"),
     Exercise(ExerciseTheme.MATE_IN_3, "8/3p4/4pp1Q/1K6/1p6/4R3/2b3k1/8 w - - 0 1", "h6h3 g2g1 h3g3 g1f1 e3e1"),
     Exercise(ExerciseTheme.MATE_IN_3, "1K6/6pp/6p1/k2p4/p7/4Q3/8/8 w - - 0 1", "e3c5 a5a6 b8c7 h7h6 c5b6"),
-    Exercise(ExerciseTheme.MATE_IN_3, "2Q1n3/1p6/1p6/p7/5N2/4K3/8/k7 w - - 0 1", "c8c3 a1a2 f4d3 a2b1 c3b2"),
+    Exercise(ExerciseTheme.MATE_IN_3, "2Q1n3/1p6/1p1N4/p7/8/4K3/8/k7 w - - 0 1", "c8c3 a1a2 d6c4 a2b1 c3b2"),
     Exercise(ExerciseTheme.MATE_IN_3, "3R4/7k/1p6/p7/8/8/7K/1RB5 w - - 0 1", "b1b6 h7g7 d8d7 g7g8 b6b8"),
     Exercise(ExerciseTheme.MATE_IN_3, "7B/2p5/8/6p1/p3pp2/6Q1/7K/5k2 w - - 0 1", "g3g2 f1e1 h8c3 e1d1 g2d2"),
     Exercise(ExerciseTheme.MATE_IN_3, "8/KNk5/5prp/p7/p3Q3/8/8/8 w - - 0 1", "e4e7 c7c6 e7d6 c6b5 d6c5"),
