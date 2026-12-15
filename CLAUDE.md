@@ -23,9 +23,8 @@ convention. Les README existent en anglais et en français (`README.md`, `README
 - APK debug : `./gradlew assembleDebug`
 - Pas de lint/formatter configuré (`kotlin.code.style=official`).
 
-Pile : AGP 8.7.3, Kotlin 2.3.10, Compose BOM 2024.10.01, JVM 17, minSdk 26, targetSdk 35,
-compileSdk 36 (imposé par la lib Stockfish ; `android.suppressUnsupportedCompileSdk=36` masque
-l'avertissement AGP). Dépendance IA : `fr.axl-lvy:stockfish-multiplatform-lite` (réseau NNUE léger).
+Pile : AGP 9.4.1 (Kotlin intégré : pas de plugin `kotlin-android` ; version donnée par le plugin Compose), Kotlin 2.3.10, Compose BOM 2024.10.01, JVM 17, minSdk 26, targetSdk 35,
+compileSdk 36 (imposé par la lib Stockfish). AGP 9.4 est le maximum accepté par Android Studio 2026.1.4. Dépendance IA : `fr.axl-lvy:stockfish-multiplatform-lite` (réseau NNUE léger).
 Réseau : OkHttp, pour le mode en ligne seulement. Tests : JUnit 4 et `org.json`, aucune dépendance Android instrumentée.
 
 ## Architecture (`app/src/main/java/com/simplechess/`)
